@@ -1,4 +1,5 @@
 // @ts-check
+/* global RequestLanguage */
 /**
  * LLMContextService - Extracted from ChatManager
  */
@@ -2389,6 +2390,8 @@ Metabolic Pathway Examples:
   }
 
   async prepareLongTermMemoryForTurn(userQuery = '', projectId = null) {
+    const generation = Symbol();
+    this._recallGeneration = generation;
     this._turnMemoryPromptBlock = '';
     this._turnKnowledgePromptBlock = '';
     this._turnMemoryScopeMode = null;
@@ -2401,8 +2404,10 @@ Metabolic Pathway Examples:
         this.chatManager?.configManager?.get?.('chatboxSettings') ||
         this.chatManager?.configManager?.get?.('multiAgentSettings') ||
         {};
-      const memoryEnabled = settings.longTermMemoryEnabled !== false;
-      const knowledgeEnabled = (settings.knowledgeBaseEnabled ?? settings.longTermMemoryEnabled) !== false;
+      const language = typeof module !== 'undefined' && module.exports ? require('./RequestLanguage') : RequestLanguage;
+      const excluded = language.recallExclusions(userQuery);
+      const memoryEnabled = !excluded.memory && settings.longTermMemoryEnabled !== false;
+      const knowledgeEnabled = !excluded.knowledge && (settings.knowledgeBaseEnabled ?? settings.longTermMemoryEnabled) !== false;
       if (!memoryEnabled && !knowledgeEnabled) return '';
       const api = typeof window !== 'undefined' ? window.electronAPI : null;
       if (typeof api?.recallLongTermMemories !== 'function') return '';
@@ -2421,7 +2426,7 @@ Metabolic Pathway Examples:
       const readDomain = async (domain, options) => {
         try {
           const result = await api.recallLongTermMemories({ domain, query, projectId: activeProjectId, ...options });
-          if (!result?.success) return;
+          if (generation !== this._recallGeneration || !result?.success) return;
           const entries = Array.isArray(result.memories) ? result.memories : [];
           const promptBlock = result.promptBlock ? String(result.promptBlock) : '';
           if (domain === 'memory') {
@@ -2448,6 +2453,7 @@ Metabolic Pathway Examples:
           maxChars: Math.max(memoryChars, 200),
         });
       }
+      if (generation !== this._recallGeneration) return '';
       if (knowledgeEnabled) {
         const captured = this.chatManager?._captureActiveContextProvenance?.();
         const searchMode = settings.knowledgeSearchMode === 'hybrid_embedding' ? 'hybrid_embedding' : 'fts_entity';
@@ -2468,6 +2474,7 @@ Metabolic Pathway Examples:
           maxChars: memoryEnabled ? Math.max(totalChars - Math.max(memoryChars, 200), 200) : totalChars,
         });
       }
+      if (generation !== this._recallGeneration) return '';
       return this.getLongTermMemoryContextString().trimEnd();
     } catch (error) {
       console.warn('[LLMContextService] Failed to prepare persistent context:', error);

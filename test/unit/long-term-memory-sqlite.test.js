@@ -154,6 +154,7 @@ describe.runIf(isBuiltin('node:sqlite'))('Persistent Long-Term Memory (SQLite + 
     }));
     const ctx = vm.createContext({
       console,
+      RequestLanguage: require('../../src/renderer/modules/chat/services/RequestLanguage'),
       window: { electronAPI: { recallLongTermMemories: recallMock } },
     });
     vm.runInContext(src, ctx);

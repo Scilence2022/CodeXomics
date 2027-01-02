@@ -7,6 +7,7 @@ const chatModules =
         ChatTurnRunner: require('./chat/services/ChatTurnRunner'),
         ToolCallReview: require('./chat/services/ToolCallReview'),
         ToolSideEffects: require('../../shared/tool-side-effects'),
+        DesignTaskEvidence: require('./chat/services/DesignTaskEvidence'),
         TurnRequirements: require('./chat/services/TurnRequirements'),
         TurnRecovery: require('./chat/services/TurnRecovery'),
         ToolExecutionQueue: require('./chat/services/ToolExecutionQueue'),
@@ -1553,6 +1554,7 @@ class ChatManager {
   }
 
   _checkPersistentDomainAvailable(domain) {
+    if (this.turnRecallExclusions?.[domain]) return { ok: false, error: 'Excluded by this request.' };
     const knowledge = domain === 'knowledge';
     const label = knowledge ? 'Knowledge Base' : 'Persistent long-term memory';
     if (typeof this.isBenchmarkMode === 'function' && this.isBenchmarkMode()) {
@@ -6186,6 +6188,8 @@ class ChatManager {
             .map(ref => (typeof ref === 'string' ? ref.trim() : typeof ref?.id === 'string' ? ref.id.trim() : ''))
             .filter(Boolean)
         : [];
+    const previousExclusions = this.turnRecallExclusions;
+    this.turnRecallExclusions = ChatRequestLanguage.recallExclusions(message);
     const prevTurnProtocolRefs = this.activeTurnProtocolReferences;
     this.activeTurnProtocolReferences = turnProtocolRefs;
     try {
@@ -6463,6 +6467,7 @@ class ChatManager {
     } finally {
       if (this.activeTurnTarget === turnTarget) this.activeTurnTarget = null;
       if (this.activeTurnProtocolReferences === turnProtocolRefs) {
+        this.turnRecallExclusions = previousExclusions;
         this.activeTurnProtocolReferences = prevTurnProtocolRefs || [];
       }
       if (turnTarget?.turnId) {
@@ -7220,7 +7225,7 @@ class ChatManager {
     const transcript = this.getTranscriptService();
     if (options.scenario) {
       transcript.appendSavedHistory(history, null, options.scenario.history, { completeSession: true });
-    } else if (!this.contextModeEnabled) {
+    } else if (!this.contextModeEnabled && !ChatRequestLanguage.recallExclusions(newMessage).history) {
       transcript.appendSavedHistory(history, this.conversationState?.historyMessageId);
     }
     history.push(transcript.createTurnStartMessage(newMessage, options.attachments, options.protocolReferences));
@@ -7607,6 +7612,7 @@ class ChatManager {
   }
 
   getMemoryContext(userQuery) {
+    if (this.turnRecallExclusions?.memory || ChatRequestLanguage.recallExclusions(userQuery).memory) return null;
     return chatModules.PromptSections.getMemoryContext(this, userQuery);
   }
 
@@ -7986,6 +7992,9 @@ class ChatManager {
 
   createToolExecutionState(originalMessage, receiptTurnId = null) {
     const state = chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
+    state.designRequirements = chatModules.DesignTaskEvidence.requested(
+      ChatRequestLanguage, originalMessage, this.activeTurnProtocolReferences
+    );
     // A later rename or workspace switch must not retarget an earlier receipt.
     const projects = this.configManager?.config?.chat?.workspaceProjects;
     Object.defineProperty(state, 'projectRefs', {

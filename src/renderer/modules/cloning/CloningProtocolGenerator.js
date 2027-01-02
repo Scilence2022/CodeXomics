@@ -512,6 +512,10 @@ class CloningProtocolGenerator {
     vectorLengthBp = null,
     insertLengthBp = null,
     ampliconLengthBp = null,
+    parts = null,
+    partLengthsBp = null,
+    vectorPreparation = null,
+    vectorAmpliconLengthBp = null,
     primers = [],
     verificationPrimers = null,
     verificationReport = null,
@@ -544,13 +548,52 @@ class CloningProtocolGenerator {
     const constructLength = construct?.length || construct?.sequence?.length || 0;
     const topology = construct?.topology || 'circular';
 
-    const effInsertBp =
-      insertLengthBp ||
-      construct?.metadata?.insertInterval?.length ||
-      ampliconLengthBp ||
-      Math.max(100, Math.round(constructLength * 0.25));
-    const effVectorBp = vectorLengthBp || Math.max(500, constructLength - effInsertBp);
-    const effAmpliconBp = ampliconLengthBp || (op === 'mutagenesis' ? constructLength : effInsertBp);
+    const evidence = typeof module !== 'undefined' && module.exports
+      ? require('../../../shared/report-evidence') : window.ReportEvidence;
+    verificationReport = evidence.reviewedChecks(verificationReport);
+    const length = value => Number.isSafeInteger(value) && value > 0 ? value : null;
+    const effPartCount = Math.max(1, Number(partCount) || Number(construct?.metadata?.partCount) || 1);
+    partCount = effPartCount;
+    const rawPartsInput = Array.isArray(parts)
+      ? parts
+      : Array.isArray(construct?.metadata?.parts)
+        ? construct.metadata.parts
+        : Array.isArray(partLengthsBp)
+          ? partLengthsBp.map((len, idx) => ({ name: `part_${idx + 1}`, lengthBp: len }))
+          : Array.isArray(construct?.metadata?.partLengthsBp)
+            ? construct.metadata.partLengthsBp.map((len, idx) => ({ name: `part_${idx + 1}`, lengthBp: len }))
+            : [];
+    const resolvedParts = rawPartsInput
+      .map((p, idx) => ({
+        name: p?.name || `part_${idx + 1}`,
+        lengthBp: length(p?.lengthBp),
+        ampliconLengthBp: length(p?.ampliconLengthBp ?? p?.lengthBp),
+      }))
+      .filter(p => p.lengthBp !== null);
+    const hasExactMultiPartLengths = effPartCount > 1 && resolvedParts.length === effPartCount;
+    const effVectorPrep = String(vectorPreparation || construct?.metadata?.vectorPreparation || '').toLowerCase() || null;
+    const effInsertBp = length(
+      insertLengthBp ??
+        construct?.metadata?.insertInterval?.length ??
+        (effPartCount === 1 && resolvedParts.length === 1 ? resolvedParts[0].lengthBp : null)
+    );
+    const effVectorBp = length(vectorLengthBp ?? construct?.metadata?.vectorLengthBp);
+    const effVectorAmpliconBp = length(vectorAmpliconLengthBp ?? construct?.metadata?.vectorAmpliconLengthBp ?? (effVectorPrep === 'pcr' ? effVectorBp : null));
+    const effAmpliconBp = length(
+      ampliconLengthBp ??
+        (op === 'mutagenesis'
+          ? constructLength
+          : hasExactMultiPartLengths
+            ? Math.max(...resolvedParts.map(p => p.ampliconLengthBp || p.lengthBp))
+            : effInsertBp)
+    );
+    // A single aggregate length cannot establish individual component quantities.
+    const missingLengths = op === 'pcr' ? !effAmpliconBp
+      : op === 'mutagenesis' ? !length(constructLength)
+      : op === 'gateway_lr' ? false
+      : !effVectorBp ||
+        (op !== 'oligo_annealing' &&
+          (effPartCount > 1 ? !hasExactMultiPartLengths : !effInsertBp));
 
     const diagnostics = verificationReport?.diagnostics || [];
     const diagCodes = new Set(diagnostics.map(d => d.code));
@@ -572,7 +615,7 @@ class CloningProtocolGenerator {
     const cloningTms = (Array.isArray(primers) ? primers : [])
       .map(p => Number(p?.tm))
       .filter(v => Number.isFinite(v) && v > 30);
-    const recommendedTa =
+    const recommendedTa = missingLengths ? null :
       pcrProto && Evaluator
         ? Evaluator.calculateRecommendedTa(cloningTms, pcrProto)
         : cloningTms.length
@@ -606,8 +649,19 @@ class CloningProtocolGenerator {
     );
     const steps = [];
 
+    if (missingLengths) {
+      warnings.push('Incomplete report. Source lengths are missing or not recorded per component. Quantities and dependent instructions withheld.');
+      recordProto('transformation', transProto);
+    }
+    const range = asmProto?.compatibility?.partCountRange;
+    if (asmCompatibleWithOp && Array.isArray(range) && partCount > range[1]) {
+      warnings.push(`Selected assembly kit "${asmProto.name}" is rated for ${range[0]}–${range[1]} insert part(s), but this design has ${partCount} parts.`);
+    }
+
     // Step 1: Fragment / Oligo preparation
-    if (op === 'oligo_annealing' && hasCustomProtocols && crisprProto) {
+    if (missingLengths) {
+      recordProto('pcr', pcrProto);
+    } else if (op === 'oligo_annealing' && hasCustomProtocols && crisprProto) {
       recordProto('crispr', crisprProto);
       const mix = Evaluator.calculateMix(crisprProto, { enzymes });
       steps.push({
@@ -674,30 +728,78 @@ class CloningProtocolGenerator {
       });
     } else if (op !== 'gateway_lr' && hasCustomProtocols && pcrProto) {
       recordProto('pcr', pcrProto);
+      const maxPcrBp =
+        effVectorPrep === 'pcr' && effVectorAmpliconBp
+          ? Math.max(effAmpliconBp, effVectorAmpliconBp)
+          : effAmpliconBp;
       const pcrMix = Evaluator.calculateMix(pcrProto, {
-        ampliconLengthBp: effAmpliconBp,
+        ampliconLengthBp: maxPcrBp,
         annealingTempC: recommendedTa,
         plasmidTemplate: true,
       });
+      const perFragmentSchedule = [];
+      if (hasExactMultiPartLengths) {
+        for (const p of resolvedParts) {
+          const pBp = p.ampliconLengthBp || p.lengthBp;
+          const pExt = Evaluator.calcExtensionSeconds(pBp, pcrProto);
+          perFragmentSchedule.push(`Insert "${p.name}" (${pBp} bp amplicon): extension ${pExt} s`);
+        }
+      }
+      if (effVectorPrep === 'pcr' && effVectorAmpliconBp) {
+        const vecExt = Evaluator.calcExtensionSeconds(effVectorAmpliconBp, pcrProto);
+        perFragmentSchedule.push(
+          `Vector backbone inverse PCR (${effVectorAmpliconBp} bp amplicon): extension ${vecExt} s; treat with DpnI (1 µL, 37°C 15–30 min) to digest circular plasmid template before purification.`
+        );
+      }
+      const pcrCountLabel =
+        partCount > 1
+          ? effVectorPrep === 'pcr'
+            ? `${partCount} Insert Parts + Vector Linearization PCR`
+            : `${partCount} Parts`
+          : effVectorPrep === 'pcr'
+            ? 'Insert + Vector Linearization PCR'
+            : null;
       steps.push({
         stepNumber: 1,
-        title:
-          partCount > 1
-            ? `High-Fidelity PCR Amplification (${partCount} Parts — ${pcrProto.shortName || pcrProto.name})`
-            : `High-Fidelity PCR Amplification (${pcrProto.shortName || pcrProto.name})`,
+        title: pcrCountLabel
+          ? `High-Fidelity PCR Amplification (${pcrCountLabel} — ${pcrProto.shortName || pcrProto.name})`
+          : `High-Fidelity PCR Amplification (${pcrProto.shortName || pcrProto.name})`,
         protocolId: pcrProto.id,
         reagents: formatEvaluatorReagents(pcrMix),
         thermocycler: [
           ...pcrMix.thermocyclerSteps,
+          ...perFragmentSchedule,
           ...pcrMix.mitigations,
           'Verify single expected band on 1% agarose gel and column-purify before downstream assembly.',
         ],
       });
     } else {
       const extSec = this._extensionSeconds(effAmpliconBp, 30, 20);
+      const perFragmentSchedule = [];
+      if (hasExactMultiPartLengths) {
+        for (const p of resolvedParts) {
+          const pBp = p.ampliconLengthBp || p.lengthBp;
+          perFragmentSchedule.push(
+            `Insert "${p.name}" (${pBp} bp amplicon): 72°C extension ${this._extensionSeconds(pBp, 30, 20)} s (30 s/kb)`
+          );
+        }
+      }
+      if (effVectorPrep === 'pcr' && effVectorAmpliconBp) {
+        perFragmentSchedule.push(
+          `Vector backbone inverse PCR (${effVectorAmpliconBp} bp amplicon): 72°C extension ${this._extensionSeconds(effVectorAmpliconBp, 30, 20)} s (30 s/kb) + DpnI digest (1 µL, 37°C 15–30 min) to remove circular parental plasmid.`
+        );
+      }
+      const titleSuffix =
+        partCount > 1
+          ? effVectorPrep === 'pcr'
+            ? `(${partCount} Insert Parts + Vector Linearization PCR)`
+            : `(${partCount} Insert Parts)`
+          : effVectorPrep === 'pcr'
+            ? '(Insert + Vector Linearization PCR)'
+            : 'of Insert';
       steps.push({
         stepNumber: 1,
-        title: partCount > 1 ? `High-Fidelity PCR Amplification (${partCount} Insert Parts)` : 'High-Fidelity PCR Amplification of Insert',
+        title: `High-Fidelity PCR Amplification ${titleSuffix}`,
         reagents: [
           'Q5 High-Fidelity 2X Master Mix: 25.0 µL (per 50 µL reaction)',
           'Forward primer (10 µM): 2.5 µL (final 0.5 µM)',
@@ -708,6 +810,7 @@ class CloningProtocolGenerator {
         thermocycler: [
           'Initial denaturation: 98°C for 30 s',
           `30 cycles: 98°C 10 s → ${recommendedTa}°C 20 s → 72°C ${extSec} s (30 s/kb for ${effAmpliconBp} bp)`,
+          ...perFragmentSchedule,
           'Final extension: 72°C for 2 min; hold at 4°C',
           'Verify single band on 1% agarose gel and column-purify (add DpnI 1 µL for 15 min at 37°C if amplified from a plasmid carrying the same antibiotic marker)',
         ],
@@ -716,7 +819,10 @@ class CloningProtocolGenerator {
 
     // Step 2: Assembly / Ligation / KLD / PCR Verification
     let stoichiometry = null;
-    if (op === 'pcr') {
+    if (missingLengths) {
+      // Keep the report header and the audit data even when no steps can be emitted.
+      recordProto('assembly', asmProto);
+    } else if (op === 'pcr') {
       const pcrGelPct =
         Number(verificationReport?.recommendedGelPercentage) ||
         (constructLength > 0 && constructLength < 300
@@ -824,6 +930,7 @@ class CloningProtocolGenerator {
       const mix = Evaluator.calculateMix(asmProto, {
         vectorLengthBp: effVectorBp,
         insertLengthBp: effInsertBp,
+        parts: hasExactMultiPartLengths ? resolvedParts : null,
         vectorMassNg: effVecNg,
         partCount,
         enzymes,
@@ -838,22 +945,44 @@ class CloningProtocolGenerator {
       });
     } else if (op === 'golden_gate') {
       const molarRatio = 2;
-      const insertNg = this._calcInsertMassNg(75, effVectorBp, effInsertBp, molarRatio);
       const ggEnz = enzymes[0] || 'BsaI-HFv2';
-      stoichiometry = {
-        vectorMassNg: 75,
-        vectorLengthBp: effVectorBp,
-        vectorPmol: this._calcPmol(75, effVectorBp),
-        insertMassNgPerPart: insertNg,
-        insertLengthBp: effInsertBp,
-        molarRatio: `1:${molarRatio} (vector:each insert part)`,
-      };
+      let insertLines;
+      if (hasExactMultiPartLengths) {
+        const partsStoich = resolvedParts.map(p => {
+          const massNg = this._calcInsertMassNg(75, effVectorBp, p.lengthBp, molarRatio);
+          return { name: p.name, lengthBp: p.lengthBp, massNg, pmol: this._calcPmol(massNg, p.lengthBp) };
+        });
+        stoichiometry = {
+          vectorMassNg: 75,
+          vectorLengthBp: effVectorBp,
+          vectorPmol: this._calcPmol(75, effVectorBp),
+          parts: partsStoich,
+          molarRatio: `1:${molarRatio} (vector:each insert part)`,
+          partCount,
+        };
+        insertLines = partsStoich.map(
+          p => `Insert part "${p.name}" (${p.lengthBp} bp): ${p.massNg} ng (${p.pmol} pmol, 1:${molarRatio} molar ratio)`
+        );
+      } else {
+        const insertNg = this._calcInsertMassNg(75, effVectorBp, effInsertBp, molarRatio);
+        stoichiometry = {
+          vectorMassNg: 75,
+          vectorLengthBp: effVectorBp,
+          vectorPmol: this._calcPmol(75, effVectorBp),
+          insertMassNgPerPart: insertNg,
+          insertLengthBp: effInsertBp,
+          molarRatio: `1:${molarRatio} (vector:each insert part)`,
+        };
+        insertLines = [
+          `Each insert part (${partCount} part${partCount > 1 ? 's' : ''}): ${molarRatio}:1 molar ratio (~${insertNg} ng for ${effInsertBp} bp)`,
+        ];
+      }
       steps.push({
         stepNumber: 2,
         title: `One-Pot Golden Gate Assembly (${ggEnz})`,
         reagents: [
-          `Destination vector: 75 ng (${stoichiometry.vectorPmol} pmol)`,
-          `Each insert part (${partCount} part${partCount > 1 ? 's' : ''}): ${molarRatio}:1 molar ratio (~${insertNg} ng for ${effInsertBp} bp)`,
+          `Destination vector: 75 ng (${stoichiometry.vectorPmol} pmol${effVectorPrep === 'pcr' ? ', PCR-linearized & DpnI-treated' : ''})`,
+          ...insertLines,
           '10X T4 DNA Ligase Buffer: 2.0 µL',
           `${ggEnz} + T4 DNA Ligase Golden Gate Assembly Mix: 1.0–2.0 µL`,
           'Nuclease-free water to 20.0 µL',
@@ -947,18 +1076,13 @@ class CloningProtocolGenerator {
       const mix = Evaluator.calculateMix(asmProto, {
         vectorLengthBp: effVectorBp,
         insertLengthBp: effInsertBp,
+        parts: hasExactMultiPartLengths ? resolvedParts : null,
         vectorMassNg: effVecNg,
         partCount,
         enzymes,
         hasSelfLigationRisk,
       });
       stoichiometry = mix.stoichiometry;
-      const range = asmProto.compatibility?.partCountRange;
-      if (Array.isArray(range) && partCount > range[1]) {
-        warnings.push(
-          `Selected assembly kit "${asmProto.name}" is rated for ${range[0]}–${range[1]} insert part(s), but this design has ${partCount} parts. Consider switching to a multi-fragment kit (e.g., NEBuilder HiFi or Vazyme ClonExpress Ultra).`
-        );
-      }
       steps.push({
         stepNumber: 2,
         title: `Assembly Reaction (${asmProto.shortName || asmProto.name})`,
@@ -969,23 +1093,45 @@ class CloningProtocolGenerator {
     } else {
       // NEBuilder HiFi / Gibson / In-Fusion seamless assembly
       const molarRatio = partCount >= 4 ? 1 : 2;
-      const insertNg = this._calcInsertMassNg(vectorMassNg, effVectorBp, effInsertBp, molarRatio);
-      stoichiometry = {
-        vectorMassNg,
-        vectorLengthBp: effVectorBp,
-        vectorPmol: this._calcPmol(vectorMassNg, effVectorBp),
-        insertMassNg: insertNg,
-        insertLengthBp: effInsertBp,
-        insertPmol: this._calcPmol(insertNg, effInsertBp),
-        molarRatio: `1:${molarRatio} (vector:insert)`,
-      };
+      let insertReagentLines;
+      if (hasExactMultiPartLengths) {
+        const partsStoich = resolvedParts.map(p => {
+          const massNg = this._calcInsertMassNg(vectorMassNg, effVectorBp, p.lengthBp, molarRatio);
+          return { name: p.name, lengthBp: p.lengthBp, massNg, pmol: this._calcPmol(massNg, p.lengthBp) };
+        });
+        stoichiometry = {
+          vectorMassNg,
+          vectorLengthBp: effVectorBp,
+          vectorPmol: this._calcPmol(vectorMassNg, effVectorBp),
+          parts: partsStoich,
+          molarRatio: `1:${molarRatio} (vector:each insert part)`,
+          partCount,
+        };
+        insertReagentLines = partsStoich.map(
+          p => `Purified PCR insert "${p.name}" (${p.lengthBp} bp): ${p.massNg} ng (${p.pmol} pmol, 1:${molarRatio} molar ratio)`
+        );
+      } else {
+        const insertNg = this._calcInsertMassNg(vectorMassNg, effVectorBp, effInsertBp, molarRatio);
+        stoichiometry = {
+          vectorMassNg,
+          vectorLengthBp: effVectorBp,
+          vectorPmol: this._calcPmol(vectorMassNg, effVectorBp),
+          insertMassNg: insertNg,
+          insertLengthBp: effInsertBp,
+          insertPmol: this._calcPmol(insertNg, effInsertBp),
+          molarRatio: `1:${molarRatio} (vector:insert)`,
+        };
+        insertReagentLines = [
+          `Purified PCR insert (${partCount} fragment${partCount > 1 ? 's' : ''}): ${insertNg} ng each (${stoichiometry.insertPmol} pmol, ${stoichiometry.molarRatio}; keep total DNA 0.03–0.2 pmol)`,
+        ];
+      }
       const incMin = partCount >= 3 ? 60 : 15;
       steps.push({
         stepNumber: 2,
         title: `Seamless Overlap Assembly (${op.toUpperCase()})`,
         reagents: [
-          `Linearized vector backbone: ${vectorMassNg} ng (${stoichiometry.vectorPmol} pmol)`,
-          `Purified PCR insert (${partCount} fragment${partCount > 1 ? 's' : ''}): ${insertNg} ng each (${stoichiometry.insertPmol} pmol, ${stoichiometry.molarRatio}; keep total DNA 0.03–0.2 pmol)`,
+          `Linearized vector backbone${effVectorPrep === 'pcr' ? ' (PCR-linearized & DpnI-treated)' : ''}: ${vectorMassNg} ng (${effVectorBp} bp, ${stoichiometry.vectorPmol} pmol)`,
+          ...insertReagentLines,
           'NEBuilder HiFi DNA Assembly 2X Master Mix (or Gibson Assembly 2X Master Mix): 10.0 µL',
           'Nuclease-free water to 20.0 µL',
         ],
@@ -998,7 +1144,7 @@ class CloningProtocolGenerator {
 
     // Step 3: Transformation & Colony Screening (cloning / mutagenesis / oligo workflows only; skipped for standalone PCR)
     const diagDigest = verificationReport?.recommendedDiagnosticDigest;
-    if (op !== 'pcr') {
+    if (!missingLengths && op !== 'pcr') {
       const screeningNotes = [];
       if (verificationPrimers?.colonyPcrPairs?.length) {
         for (const pair of verificationPrimers.colonyPcrPairs) {
@@ -1073,9 +1219,11 @@ class CloningProtocolGenerator {
       verificationPrimers,
       customLanes: gelLanes,
     });
-    const evidence = typeof module !== 'undefined' && module.exports
-      ? require('../../../shared/report-evidence') : window.ReportEvidence;
     const reportEvidence = evidence.software(verificationReport, warnings);
+    if (missingLengths) {
+      reportEvidence.missingSourceLengths = true;
+      if (reportEvidence.status === 'pass') reportEvidence.status = 'incomplete';
+    }
     const gelSvg =
       includeGelFigure && computedGelLanes.length > 0
         ? this.renderDiagnosticGelSvg({
@@ -1231,7 +1379,7 @@ class CloningProtocolGenerator {
       lines.push(`| **Strategy Escalation** | ${this._escapeMdCell(meta.escalationReason)} |`);
     }
     lines.push(
-      `| **${isPcr ? 'PCR Verification' : '6-Gate Verification'}** | \`${verificationStatus}\`${verificationReport ? ` (${verificationReport.passCount ?? 'unknown'} pass, ${verificationReport.warnCount ?? 'unknown'} warn, ${verificationReport.failCount ?? 'unknown'} fail)` : ''} |`
+      `| **${isPcr ? 'PCR Verification' : '6-Gate Verification'}** | \`${verificationStatus}\`${verificationReport ? ` (${verificationReport.passCount ?? 'unknown'} pass, ${verificationReport.warnCount ?? 'unknown'} warn, ${verificationReport.failCount ?? 'unknown'} fail, ${verificationReport.notEvaluatedCount ?? 'unknown'} not evaluated, ${verificationReport.notApplicableCount ?? 'unknown'} not applicable)` : ''} |`
     );
     if (isPcr && meta.location) {
       lines.push(`| **Source Coordinates** | \`${this._escapeMdCell(meta.location)}\` |`);
@@ -1261,10 +1409,25 @@ class CloningProtocolGenerator {
     if (recommendedTa) {
       lines.push(`| **Recommended PCR Ta** | ${recommendedTa} °C |`);
     }
-    if (stoichiometry) {
+    if (meta.vectorPreparation === 'pcr') {
+      const vecAmpLen = meta.vectorAmpliconLengthBp || meta.vectorLengthBp;
       lines.push(
-        `| **Molar Stoichiometry** | Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + Insert ${stoichiometry.insertMassNg ?? stoichiometry.insertMassNgPerPart} ng (${stoichiometry.insertLengthBp} bp) — **${stoichiometry.molarRatio}** |`
+        `| **Vector Preparation** | \`Inverse PCR linearization\` (${vecAmpLen ? `${vecAmpLen} bp amplicon` : 'PCR amplicon'} + DpnI template removal) |`
       );
+    }
+    if (stoichiometry) {
+      if (Array.isArray(stoichiometry.parts) && stoichiometry.parts.length > 0) {
+        const partsSummary = stoichiometry.parts
+          .map(p => `${this._escapeMdCell(p.name)} ${p.massNg} ng (${p.lengthBp} bp, ${p.pmol} pmol)`)
+          .join(' + ');
+        lines.push(
+          `| **Molar Stoichiometry** | Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + ${partsSummary} — **${stoichiometry.molarRatio}** |`
+        );
+      } else {
+        lines.push(
+          `| **Molar Stoichiometry** | Vector ${stoichiometry.vectorMassNg} ng (${stoichiometry.vectorLengthBp} bp, ${stoichiometry.vectorPmol} pmol) + Insert ${stoichiometry.insertMassNg ?? stoichiometry.insertMassNgPerPart} ng (${stoichiometry.insertLengthBp} bp) — **${stoichiometry.molarRatio}** |`
+        );
+      }
     }
     if (protocolsUsed && Object.keys(protocolsUsed).length > 0) {
       const kitList = Object.entries(protocolsUsed)
@@ -1304,7 +1467,7 @@ class CloningProtocolGenerator {
         lines.push('| Gate | Check | Status | Summary |');
         lines.push('| --- | --- | --- | --- |');
         for (const c of checks) {
-          const badge = ['pass', 'warn', 'fail', 'not_run', 'unverified'].includes(c.status)
+          const badge = ['pass', 'warn', 'fail', 'not_run', 'unverified', 'not_applicable', 'not_evaluated'].includes(c.status)
             ? c.status.toUpperCase().replace('_', ' ') : 'UNKNOWN';
           lines.push(
             `| \`${this._escapeMdCell(c.gate)}\` | ${this._escapeMdCell(c.name)} | **${badge}** | ${this._escapeMdCell(c.summary)} |`
@@ -1433,6 +1596,7 @@ class CloningProtocolGenerator {
     lines.push('');
     lines.push('## 6. Wet-Lab Bench Protocol');
     lines.push('');
+    if (reportEvidence?.missingSourceLengths) lines.push('Withheld because source lengths are incomplete.');
     for (const s of steps) {
       lines.push(`### Step ${s.stepNumber}: ${s.title}`);
       if (s.reagents?.length) {

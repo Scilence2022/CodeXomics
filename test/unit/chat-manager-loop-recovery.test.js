@@ -81,6 +81,7 @@ describe('ChatManager bounded model-turn recovery', () => {
 
   it('does not misclassify cloning construct tab and report export workflows as open_experiment', () => {
     const manager = Object.create(ChatManager.prototype);
+    manager.activeTurnProtocolReferences = ['reference'];
     const cloningPrompts = [
       '请使用我  引用的实验方案，把大肠杆菌 thrA 基因克隆到 PBR322 质粒中，完成设计、6 门验证，打开构建体标签页并导出完整实验报告。',
       '请使用我引用的实验方案，把大肠杆菌 thrA 基因克隆到 PBR322 质粒中，完成设计、6 门验证，打开构建体标签页，导出完整实验报告。',
@@ -94,12 +95,20 @@ describe('ChatManager bounded model-turn recovery', () => {
       });
       manager.recordToolExecutionState(state, { tool_name: 'design_and_verify_cloning', parameters: {} }, 'success', {
         round: 2,
+        resultSummary: {
+          success: true, constructId: 'A', pinnedProtocol: { id: 'reference' },
+          verification: { status: 'pass', passed: true, checks: Array.from({ length: 6 }, (_, i) => ({
+            gate: 'G' + (i + 1) + '_test', status: 'pass', metrics: { count: 1 },
+          })) },
+        },
       });
       manager.recordToolExecutionState(state, { tool_name: 'open_construct_in_tab', parameters: {} }, 'success', {
         round: 3,
+        resultSummary: { success: true, constructId: 'A', windowId: 'window' },
       });
       manager.recordToolExecutionState(state, { tool_name: 'export_cloning_protocol', parameters: {} }, 'success', {
         round: 4,
+        resultSummary: { success: true, constructId: 'A', delivery: { report: 'saved' } },
       });
 
       expect(manager.getOutstandingRequestSteps(state), prompt).toEqual([]);

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T01:19:56.405Z",
-  "registryHash": "f454bfe98af6bc281edd5c4cd3d151ea83c8e186833514ba5f53c0d09d0068c4",
+  "generatedAt": "2027-01-02T02:57:46.030Z",
+  "registryHash": "de0461ead15fafe7eebaf4b39012c92b908e09f7d2b2966b8f1fbd1c0aceefdf",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4448,6 +4448,17 @@
             "default": "auto",
             "description": "Cloning method (\"auto\" honors any user `@`-referenced or explicitly passed cloning protocol first, otherwise picks the highest-scoring feasible strategy; or specify an explicit method chosen by the AI/user such as restriction_insertion, golden_gate, gibson, in_fusion, nebuilder, gateway_bp, gateway_lr, mutagenesis, or oligo_annealing)."
           },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pcr",
+              "digest",
+              "linear"
+            ],
+            "default": "auto",
+            "description": "How the vector backbone is prepared/linearized. Set \"pcr\" to design inverse PCR primers on the circular plasmid vector, simulate full-plasmid linearization PCR, include vector PCR in 6-gate verification (G2/G3), and output vector PCR primers + DpnI instructions in the report."
+          },
           "spacerSequence": {
             "type": "string",
             "description": "Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer)."
@@ -5850,6 +5861,17 @@
             ],
             "default": "auto",
             "description": "Preferred assembly/design method (\"auto\" honors pinned/@-referenced protocols first, then picks top-ranked feasible method)."
+          },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pcr",
+              "digest",
+              "linear"
+            ],
+            "default": "auto",
+            "description": "How the plasmid vector backbone is prepared/linearized. Set \"pcr\" when the user requests obtaining the linearized plasmid vector template via inverse PCR primers (designs and simulates vector PCR, verifies in G2/G3, and includes vector PCR primers + DpnI digestion in the report)."
           },
           "mutationSpec": {
             "type": "object",
@@ -39687,6 +39709,17 @@
             "default": "auto",
             "description": "Cloning method (\"auto\" honors any user `@`-referenced or explicitly passed cloning protocol first, otherwise picks the highest-scoring feasible strategy; or specify an explicit method chosen by the AI/user such as restriction_insertion, golden_gate, gibson, in_fusion, nebuilder, gateway_bp, gateway_lr, mutagenesis, or oligo_annealing)."
           },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pcr",
+              "digest",
+              "linear"
+            ],
+            "default": "auto",
+            "description": "How the vector backbone is prepared/linearized. Set \"pcr\" to design inverse PCR primers on the circular plasmid vector, simulate full-plasmid linearization PCR, include vector PCR in 6-gate verification (G2/G3), and output vector PCR primers + DpnI instructions in the report."
+          },
           "spacerSequence": {
             "type": "string",
             "description": "Short 12-120 bp spacer/guide/linker DNA sequence for oligo_annealing mode (e.g. 20-nt CRISPR sgRNA spacer)."
@@ -41089,6 +41122,17 @@
             ],
             "default": "auto",
             "description": "Preferred assembly/design method (\"auto\" honors pinned/@-referenced protocols first, then picks top-ranked feasible method)."
+          },
+          "vectorPreparation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pcr",
+              "digest",
+              "linear"
+            ],
+            "default": "auto",
+            "description": "How the plasmid vector backbone is prepared/linearized. Set \"pcr\" when the user requests obtaining the linearized plasmid vector template via inverse PCR primers (designs and simulates vector PCR, verifies in G2/G3, and includes vector PCR primers + DpnI digestion in the report)."
           },
           "mutationSpec": {
             "type": "object",

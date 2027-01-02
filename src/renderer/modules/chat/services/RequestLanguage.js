@@ -423,6 +423,21 @@ const RequestLanguage = (() => {
       /(?:不要|不得|禁止|无需|不使用|不调用)(?:调用|使用)?(?:任何)?工具(?=\s*(?:$|[,.!;，。！；]))/u.test(text);
   }
 
+  // Exclusions are local to the request. A prior design can be recalled from
+  // either store, so exclude both for an explicit fresh-design instruction.
+  function recallExclusions(value) {
+    const text = normalizeChinese(maskQuoted(value));
+    const clauses = text.split(/[，,。！？；.!?;\n]/u).filter(clause =>
+      /(?:忽略|不要(?:使用|参考|引用|检索|读取|调用)?|禁止使用|不(?:使用|参考|引用|检索|读取)|排除)|\b(?:ignore|exclude|without|do not use|don't use|do not reference|do not recall|skip)\b/i.test(clause)
+    );
+    const fresh = clauses.some(c => /(?:已有|以往|历史|之前|旧|原有).{0,12}?(?:设计|方案)|\b(?:previous|existing|old|prior|past)\s+(?:\w+\s+){0,3}designs?\b/i.test(c));
+    return {
+      knowledge: fresh || clauses.some(c => /知识库|知識庫|\b(?:knowledge[ -]?base|kb)\b/i.test(c)),
+      memory: fresh || clauses.some(c => /记忆|記憶|\b(?:memory|memories)\b/i.test(c)),
+      history: fresh,
+    };
+  }
+
   function pluginLookupOnly(value) {
     const text = normalizeChinese(maskQuoted(value));
     const plugins = /\b(?:list|inspect|show|check|find|apply)\b.*?\b(?:plugins?|plug-ins?|track presets?)\b|(?:列出|查看|检查|查找|应用).*?(?:插件|轨道预设)/iu;
@@ -431,6 +446,7 @@ const RequestLanguage = (() => {
   }
 
   return {
+    recallExclusions,
     forbidsTools,
     pluginLookupOnly,
     localizedSequence,

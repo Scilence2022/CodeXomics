@@ -39,6 +39,7 @@ class ClosedLoopRefiner {
     insert,
     pcrTemplate = null,
     method = 'auto',
+    vectorPreparation = 'auto',
     enzymes = null,
     ggEnzyme = null,
     ggOverhangs = null,
@@ -114,6 +115,9 @@ class ClosedLoopRefiner {
     let initialEscalated = false;
     let initialEscalationReason = null;
 
+    const normalizedVecPrep = String(vectorPreparation || 'auto').toLowerCase();
+    const useVectorPcr = normalizedVecPrep === 'pcr';
+
     if (method && method !== 'auto') {
       initialMethod = method;
       workingMethod = method;
@@ -176,6 +180,9 @@ class ClosedLoopRefiner {
       }
     } else {
       initialMethod = plan.recommended?.method || fallbackSeamlessMethod;
+      if (useVectorPcr && initialMethod === 'restriction_insertion') {
+        initialMethod = fallbackSeamlessMethod;
+      }
       workingMethod = initialMethod;
       strategySelectionSource = 'auto_ranked';
     }
@@ -224,6 +231,8 @@ class ClosedLoopRefiner {
       workingInsertSeq: rawInsSeq,
       domesticationLog: [],
       excludePrimerPairs: [],
+      excludeVectorPrimerPairs: [],
+      vectorPreparation: useVectorPcr ? 'pcr' : normalizedVecPrep,
       minPrimerLength: Math.max(15, effMinPrimerLen),
       maxPrimerLength: Math.max(22, effMaxPrimerLen),
       targetTm: effTargetTm,
@@ -251,6 +260,7 @@ class ClosedLoopRefiner {
         state.workingInsertSeq.length,
         state.domesticationLog.length,
         state.excludePrimerPairs.length,
+        state.excludeVectorPrimerPairs.length,
         state.minPrimerLength,
       ]);
 
@@ -340,7 +350,7 @@ class ClosedLoopRefiner {
           failCount: 0,
           warnCount: 0,
           diagnostics: [],
-          actionsTaken: ['Converged: all 6 verification gates passed.'],
+          actionsTaken: ['Converged: applicable checks passed.'],
         });
         break;
       }
@@ -456,6 +466,16 @@ class ClosedLoopRefiner {
       iterations,
       construct: final.construct,
       primers: final.primers,
+      vectorPreparation: final.vectorPcr ? 'pcr' : state.vectorPreparation === 'pcr' ? 'pcr' : 'linearized',
+      vectorPrimers: final.vectorPrimers || null,
+      vectorPcr: final.vectorPcr
+        ? {
+            length: final.vectorPcr.sequence.length,
+            ampliconCount: final.vectorPcr.ampliconCount,
+            offTargetAmplicons: final.vectorPcr.offTargetAmplicons,
+            thermodynamics: final.vectorPcr.thermodynamics,
+          }
+        : null,
       verificationPrimers,
       pcrAmplicon: final.pcrResult
         ? {
@@ -506,6 +526,61 @@ class ClosedLoopRefiner {
     return null;
   }
 
+  static _prepareVectorByPcr({
+    vecSeq,
+    vecTopology = 'circular',
+    vecFeatures = [],
+    vecName = 'vector',
+    pos0 = 0,
+    forwardTail = '',
+    reverseTail = '',
+    targetTm = 60.0,
+    minPrimerLength = 18,
+    maxPrimerLength = 28,
+    excludePairKeys = [],
+    Cloning,
+    Designer,
+  }) {
+    const effectivePos0 =
+      vecTopology === 'circular' ? ((pos0 % vecSeq.length) + vecSeq.length) % vecSeq.length : 0;
+    const linVec =
+      vecTopology === 'circular'
+        ? vecSeq.slice(effectivePos0) + vecSeq.slice(0, effectivePos0)
+        : vecSeq;
+    const designed = Designer.designCloningPrimers(linVec, {
+      method: 'pcr',
+      forwardTail,
+      reverseTail,
+      targetTm,
+      minPrimerLength,
+      maxPrimerLength,
+      excludePairKeys,
+    });
+    if (!designed.best) {
+      throw new Error(`Could not design inverse PCR primers to linearize vector "${vecName}".`);
+    }
+    const vectorPcr = Cloning.pcr(
+      {
+        forward: designed.best.forward.sequence,
+        reverse: designed.best.reverse.sequence,
+        forwardTail: designed.best.forward.fivePrimeTail,
+        reverseTail: designed.best.reverse.fivePrimeTail,
+      },
+      {
+        sequence: vecSeq,
+        topology: vecTopology,
+        chromosome: vecName,
+        features: vecFeatures,
+      }
+    );
+    return {
+      vectorPrimers: designed.best,
+      vectorPcr,
+      linearizedVec: vectorPcr.sequence,
+      mappedFeatures: vectorPcr.features,
+    };
+  }
+
   static _designAndSimulateOnce({
     state,
     vecSeq,
@@ -533,6 +608,8 @@ class ClosedLoopRefiner {
 
     let designedPair = null;
     let pcrResult = null;
+    let vectorPrimers = null;
+    let vectorPcr = null;
     let construct = null;
     let fusionStart = null;
     let fusionEnd = null;
@@ -658,11 +735,39 @@ class ClosedLoopRefiner {
         }
       );
 
-      // Prepare acceptor vector: if vector already has 2 Type IIS sites use it directly;
+      // Prepare acceptor vector: if vectorPreparation === 'pcr', amplify with outward Type IIS adapters;
+      // else if vector already has 2 Type IIS sites use it directly;
       // otherwise linearize at insertionPosition with outward Type IIS adapters.
       const existingVecCuts = Cloning.findCuts(vecSeq, [enzyme.name], db, { topology: vecTopology });
       let acceptorPart;
-      if (existingVecCuts.length === 2) {
+      if (state.vectorPreparation === 'pcr') {
+        const pos0 = ((state.insertionPosition - 1 + state.overlapShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
+        const leftAdapter = `GCAT${enzyme.recognition}A${ohRight}`;
+        const rightAdapter = `${ohLeft}T${Cloning.reverseComplement(enzyme.recognition)}ATGC`;
+        const vecPrep = this._prepareVectorByPcr({
+          vecSeq,
+          vecTopology,
+          vecFeatures,
+          vecName,
+          pos0,
+          forwardTail: leftAdapter,
+          reverseTail: Cloning.reverseComplement(rightAdapter),
+          targetTm: state.targetTm,
+          minPrimerLength: state.minPrimerLength,
+          maxPrimerLength: state.maxPrimerLength,
+          excludePairKeys: state.excludeVectorPrimerPairs,
+          Cloning,
+          Designer,
+        });
+        vectorPrimers = vecPrep.vectorPrimers;
+        vectorPcr = vecPrep.vectorPcr;
+        acceptorPart = {
+          name: `${vecName}_gg_acceptor`,
+          sequence: vecPrep.linearizedVec,
+          topology: 'linear',
+          features: vecPrep.mappedFeatures,
+        };
+      } else if (existingVecCuts.length === 2) {
         acceptorPart = { name: vecName, sequence: vecSeq, topology: vecTopology, features: vecFeatures };
       } else {
         const pos0 = Math.max(0, Math.min(vecSeq.length - 1, state.insertionPosition - 1));
@@ -768,15 +873,37 @@ class ClosedLoopRefiner {
     } else {
       // Seamless overlap assembly: nebuilder / gibson / in_fusion / overlap_pcr
       const pos0 = ((state.insertionPosition - 1 + state.overlapShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
-      const linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
-      const mappedVecFeatures = Cloning._mapFeaturesToFragment(
-        vecFeatures,
-        vecSeq.length,
-        pos0,
-        vecSeq.length,
-        true,
-        0
-      ).mapped;
+      let linearizedVec;
+      let mappedVecFeatures;
+      if (state.vectorPreparation === 'pcr') {
+        const vecPrep = this._prepareVectorByPcr({
+          vecSeq,
+          vecTopology,
+          vecFeatures,
+          vecName,
+          pos0,
+          targetTm: state.targetTm,
+          minPrimerLength: state.minPrimerLength,
+          maxPrimerLength: state.maxPrimerLength,
+          excludePairKeys: state.excludeVectorPrimerPairs,
+          Cloning,
+          Designer,
+        });
+        vectorPrimers = vecPrep.vectorPrimers;
+        vectorPcr = vecPrep.vectorPcr;
+        linearizedVec = vecPrep.linearizedVec;
+        mappedVecFeatures = vecPrep.mappedFeatures;
+      } else {
+        linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+        mappedVecFeatures = Cloning._mapFeaturesToFragment(
+          vecFeatures,
+          vecSeq.length,
+          pos0,
+          vecSeq.length,
+          true,
+          0
+        ).mapped;
+      }
 
       const armLen = state.overlapLength;
       // Right end of linearizedVec meets 5' end of insert; left end of linearizedVec meets 3' end of insert
@@ -884,13 +1011,31 @@ class ClosedLoopRefiner {
     }
 
     // 3. INDEPENDENT 6-GATE VERIFICATION
+    const vecLabel = `${vecName} (vector PCR)`;
+    const verifyPcrResults =
+      vectorPcr && pcrResult
+        ? [
+            { label: insName, pcrResult },
+            { label: vecLabel, pcrResult: vectorPcr },
+          ]
+        : null;
+    const verifyPrimerPairs =
+      vectorPrimers && designedPair
+        ? [
+            { label: insName, forward: designedPair.forward, reverse: designedPair.reverse },
+            { label: vecLabel, forward: vectorPrimers.forward, reverse: vectorPrimers.reverse },
+          ]
+        : null;
+
     const verification = Verifier.verify({
       construct,
       method,
       vector: { sequence: vecSeq, topology: vecTopology },
       insert: { sequence: insSeq },
       primers: designedPair,
+      primerPairs: verifyPrimerPairs,
       pcrResult,
+      pcrResults: verifyPcrResults,
       expectedTopology: 'circular',
       expectedProtein,
       fusionCdsStart: verifyFusionStart,
@@ -904,6 +1049,8 @@ class ClosedLoopRefiner {
       construct,
       primers: designedPair,
       pcrResult,
+      vectorPrimers,
+      vectorPcr,
       verification,
       padUsed: padBases(framePad5p.length),
     };
@@ -1135,7 +1282,21 @@ class ClosedLoopRefiner {
       codes.has('SELFDIMER_CRITICAL') ||
       codes.has('TM_MISMATCH_HIGH')
     ) {
-      if (attempt.primers?.forward?.sequence && attempt.primers?.reverse?.sequence) {
+      const vectorDiagFailed = diagnostics.some(
+        d =>
+          ['OFF_TARGET_AMPLICON', 'SELF_PRIMING_AMPLICON', 'HAIRPIN_3P_CRITICAL', 'HETERODIMER_3P_CRITICAL', 'SELFDIMER_CRITICAL', 'TM_MISMATCH_HIGH'].includes(d.code) &&
+          typeof (d.data?.reaction || d.data?.pair) === 'string' &&
+          /\(vector PCR\)$/.test(d.data?.reaction || d.data?.pair)
+      );
+      if (vectorDiagFailed && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
+        const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
+        if (!state.excludeVectorPrimerPairs.includes(vKey)) {
+          state.excludeVectorPrimerPairs.push(vKey);
+          changed = true;
+        }
+      }
+      if ((!vectorDiagFailed || diagnostics.some(d => !/\(vector PCR\)$/.test(String(d.data?.reaction || d.data?.pair || '')))) &&
+          attempt.primers?.forward?.sequence && attempt.primers?.reverse?.sequence) {
         const key = `${attempt.primers.forward.sequence}|${attempt.primers.reverse.sequence}`;
         if (!state.excludePrimerPairs.includes(key)) {
           state.excludePrimerPairs.push(key);
@@ -1166,6 +1327,7 @@ class ClosedLoopRefiner {
     vector,
     parts = [],
     method = 'auto',
+    vectorPreparation = 'auto',
     ggEnzyme = null,
     insertionPosition = null,
     overlapLength = null,
@@ -1174,6 +1336,8 @@ class ClosedLoopRefiner {
     host = 'ecoli',
     maxIterations = 6,
     targetTm = null,
+    minPrimerLength = null,
+    maxPrimerLength = null,
     protocols = null,
     database = null,
   } = {}) {
@@ -1193,6 +1357,8 @@ class ClosedLoopRefiner {
     const vecTopology = vector?.topology || 'circular';
     const vecFeatures = Array.isArray(vector?.features) ? vector.features.map(f => ({ ...f })) : [];
     const vecName = vector?.name || 'vector';
+    const normalizedVecPrep = String(vectorPreparation || 'auto').toLowerCase();
+    const useVectorPcr = normalizedVecPrep === 'pcr';
 
     const workingParts = parts.map((p, idx) => ({
       name: p?.name || `part_${idx + 1}`,
@@ -1221,6 +1387,12 @@ class ClosedLoopRefiner {
     const effTargetTm = hasNum(targetTm)
       ? Number(targetTm)
       : Number(pcrDC.primer?.targetTmC || assemblyDC.primer?.targetTmC) || 60.0;
+    const effMinPrimerLen = hasNum(minPrimerLength)
+      ? Number(minPrimerLength)
+      : Number(pcrDC.primer?.minAnnealingLength || assemblyDC.primer?.minAnnealingLength) || 18;
+    const effMaxPrimerLen = hasNum(maxPrimerLength)
+      ? Number(maxPrimerLength)
+      : Number(pcrDC.primer?.maxAnnealingLength || assemblyDC.primer?.maxAnnealingLength) || 28;
     const fallbackSeamless =
       (Array.isArray(protocols?.assembly?.compatibility?.cloningMethods)
         ? protocols.assembly.compatibility.cloningMethods
@@ -1234,13 +1406,47 @@ class ClosedLoopRefiner {
       insertionPosition: Number.isFinite(Number(insertionPosition))
         ? Number(insertionPosition)
         : Math.floor(vecSeq.length / 2),
+      insertionShift: 0,
       overlapLength: Math.max(15, Math.min(40, effOverlapLength)),
+      minPrimerLength: Math.max(15, effMinPrimerLen),
+      maxPrimerLength: Math.max(22, effMaxPrimerLen),
+      vectorPreparation: useVectorPcr ? 'pcr' : normalizedVecPrep,
+      excludeVectorPrimerPairs: [],
+      excludePartPrimerPairs: new Map(),
       domesticationLog: [],
       strategyEscalated: false,
       escalationReason: null,
     };
     targetTm = effTargetTm;
 
+    const buildMultiPartCdsTargets = construct => {
+      const targets = [];
+      for (const p of workingParts) {
+        const origin1 = this._findSequenceOrigin1(construct.sequence, p.sequence, construct.topology === 'circular');
+        if (!Number.isFinite(origin1)) continue;
+        const codingFeatures = this._extractCodingFeatures(p.features, p.sequence.length);
+        if (codingFeatures.length > 0) {
+          for (const f of codingFeatures) {
+            targets.push({
+              name: f.name,
+              cdsStart: origin1 + f.start - 1,
+              cdsEnd: origin1 + f.end - 1,
+              strand: f.strand,
+            });
+          }
+        } else if (this._looksLikeSingleCds(p.sequence)) {
+          targets.push({
+            name: p.name,
+            cdsStart: origin1,
+            cdsEnd: origin1 + p.sequence.length - 1,
+            strand: 1,
+          });
+        }
+      }
+      return targets.length > 0 ? targets : null;
+    };
+
+    const vecPcrLabel = `${vecName} (vector PCR)`;
     const iterations = [];
     let best = null;
     let lastFailure = null;
@@ -1251,39 +1457,73 @@ class ClosedLoopRefiner {
       let attempt;
 
       try {
+        const pos0 = ((state.insertionPosition - 1 + state.insertionShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
+        const partPrimers = [];
+        const partPcrResults = [];
+        let vectorPrimers = null;
+        let vectorPcr = null;
+        const simulatedParts = [];
+
         if (state.method === 'golden_gate') {
           const enzyme = Cloning.resolveEnzyme(state.ggEnzyme, db);
           const junctionCount = workingParts.length + 1;
           const overhangs = Cloning.HIGH_FIDELITY_4BP_OVERHANGS.slice(0, junctionCount);
-          const partPrimers = [];
-          const simulatedParts = [];
-
-          const pos0 = Math.max(0, Math.min(vecSeq.length - 1, state.insertionPosition - 1));
-          const linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
           const vecLeftAdapter = `GCAT${enzyme.recognition}A${overhangs[junctionCount - 1]}`;
           const vecRightAdapter = `${overhangs[0]}T${Cloning.reverseComplement(enzyme.recognition)}ATGC`;
-          simulatedParts.push({
-            name: `${vecName}_acceptor`,
-            sequence: vecLeftAdapter + linVec + vecRightAdapter,
-            topology: 'linear',
-            features: Cloning._mapFeaturesToFragment(
+
+          if (state.vectorPreparation === 'pcr') {
+            const vecPrep = this._prepareVectorByPcr({
+              vecSeq,
+              vecTopology,
               vecFeatures,
-              vecSeq.length,
+              vecName,
               pos0,
-              vecSeq.length,
-              true,
-              vecLeftAdapter.length
-            ).mapped,
-          });
+              forwardTail: vecLeftAdapter,
+              reverseTail: Cloning.reverseComplement(vecRightAdapter),
+              targetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              excludePairKeys: state.excludeVectorPrimerPairs,
+              Cloning,
+              Designer,
+            });
+            vectorPrimers = vecPrep.vectorPrimers;
+            vectorPcr = vecPrep.vectorPcr;
+            simulatedParts.push({
+              name: `${vecName}_acceptor`,
+              sequence: vecPrep.linearizedVec,
+              topology: 'linear',
+              features: vecPrep.mappedFeatures,
+            });
+          } else {
+            const linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+            simulatedParts.push({
+              name: `${vecName}_acceptor`,
+              sequence: vecLeftAdapter + linVec + vecRightAdapter,
+              topology: 'linear',
+              features: Cloning._mapFeaturesToFragment(
+                vecFeatures,
+                vecSeq.length,
+                pos0,
+                vecSeq.length,
+                true,
+                vecLeftAdapter.length
+              ).mapped,
+            });
+          }
 
           for (let i = 0; i < workingParts.length; i++) {
             const p = workingParts[i];
+            const excludePairKeys = state.excludePartPrimerPairs.get(p.name) || [];
             const designed = Designer.designCloningPrimers(p.sequence, {
               method: 'golden_gate',
               typeIIsRecognition: enzyme.recognition,
               leftOverhang: overhangs[i],
               rightOverhang: overhangs[i + 1],
               targetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              excludePairKeys,
             });
             if (!designed.best) throw new Error(`Could not design Golden Gate primers for part "${p.name}".`);
             const pcr = Cloning.pcr(
@@ -1296,6 +1536,7 @@ class ClosedLoopRefiner {
               { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features }
             );
             partPrimers.push({ part: p.name, ...designed.best });
+            partPcrResults.push({ label: p.name, pcrResult: pcr });
             simulatedParts.push({
               name: p.name,
               sequence: pcr.sequence,
@@ -1307,32 +1548,64 @@ class ClosedLoopRefiner {
           }
 
           const construct = Cloning.goldenGate({ enzyme: enzyme.name, topology: 'circular', parts: simulatedParts });
+          const allPcrResults = vectorPcr
+            ? [{ label: vecPcrLabel, pcrResult: vectorPcr }, ...partPcrResults]
+            : partPcrResults;
+          const allPrimerPairs = [
+            ...(vectorPrimers
+              ? [{ label: vecPcrLabel, forward: vectorPrimers.forward, reverse: vectorPrimers.reverse }]
+              : []),
+            ...partPrimers.map(pp => ({ label: pp.part, forward: pp.forward, reverse: pp.reverse })),
+          ];
           const verification = Verifier.verify({
             construct,
             method: 'golden_gate',
             vector: { sequence: vecSeq, topology: vecTopology },
             expectedTopology: 'circular',
             enzymes: [enzyme.name],
+            cdsTargets: buildMultiPartCdsTargets(construct),
+            pcrResults: allPcrResults,
+            primerPairs: allPrimerPairs,
             database: db,
           });
-          attempt = { construct, partPrimers, verification };
+          attempt = { construct, partPrimers, partPcrResults, vectorPrimers, vectorPcr, verification };
         } else {
-          const pos0 = Math.max(0, Math.min(vecSeq.length - 1, state.insertionPosition - 1));
-          const linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+          let linVec;
+          let vecMappedFeatures;
+          if (state.vectorPreparation === 'pcr') {
+            const vecPrep = this._prepareVectorByPcr({
+              vecSeq,
+              vecTopology,
+              vecFeatures,
+              vecName,
+              pos0,
+              targetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              excludePairKeys: state.excludeVectorPrimerPairs,
+              Cloning,
+              Designer,
+            });
+            vectorPrimers = vecPrep.vectorPrimers;
+            vectorPcr = vecPrep.vectorPcr;
+            linVec = vecPrep.linearizedVec;
+            vecMappedFeatures = vecPrep.mappedFeatures;
+          } else {
+            linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+            vecMappedFeatures = Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped;
+          }
           const arm = state.overlapLength;
           const half = Math.ceil(arm / 2);
-          const partPrimers = [];
-          const simulatedParts = [
-            {
-              name: vecName,
-              sequence: linVec,
-              topology: 'linear',
-              features: Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped,
-            },
-          ];
+          simulatedParts.push({
+            name: vecName,
+            sequence: linVec,
+            topology: 'linear',
+            features: vecMappedFeatures,
+          });
 
           for (let i = 0; i < workingParts.length; i++) {
             const p = workingParts[i];
+            const excludePairKeys = state.excludePartPrimerPairs.get(p.name) || [];
             const leftFlank =
               i === 0 ? linVec.slice(linVec.length - arm) : workingParts[i - 1].sequence.slice(-half);
             const rightFlank =
@@ -1342,6 +1615,9 @@ class ClosedLoopRefiner {
               vectorLeftFlank: leftFlank,
               vectorRightFlank: rightFlank,
               targetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              excludePairKeys,
             });
             if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
             const pcr = Cloning.pcr(
@@ -1354,6 +1630,7 @@ class ClosedLoopRefiner {
               { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features }
             );
             partPrimers.push({ part: p.name, ...designed.best });
+            partPcrResults.push({ label: p.name, pcrResult: pcr });
             simulatedParts.push({
               name: p.name,
               sequence: pcr.sequence,
@@ -1369,14 +1646,26 @@ class ClosedLoopRefiner {
             topology: 'circular',
             method: state.method,
           });
+          const allPcrResults = vectorPcr
+            ? [{ label: vecPcrLabel, pcrResult: vectorPcr }, ...partPcrResults]
+            : partPcrResults;
+          const allPrimerPairs = [
+            ...(vectorPrimers
+              ? [{ label: vecPcrLabel, forward: vectorPrimers.forward, reverse: vectorPrimers.reverse }]
+              : []),
+            ...partPrimers.map(pp => ({ label: pp.part, forward: pp.forward, reverse: pp.reverse })),
+          ];
           const verification = Verifier.verify({
             construct,
             method: state.method,
             vector: { sequence: vecSeq, topology: vecTopology },
             expectedTopology: 'circular',
+            cdsTargets: buildMultiPartCdsTargets(construct),
+            pcrResults: allPcrResults,
+            primerPairs: allPrimerPairs,
             database: db,
           });
-          attempt = { construct, partPrimers, verification };
+          attempt = { construct, partPrimers, partPcrResults, vectorPrimers, vectorPcr, verification };
         }
       } catch (err) {
         const dirtyParts =
@@ -1389,6 +1678,9 @@ class ClosedLoopRefiner {
         attempt = {
           construct: null,
           partPrimers: [],
+          partPcrResults: [],
+          vectorPrimers: null,
+          vectorPcr: null,
           verification: {
             status: 'fail',
             passed: false,
@@ -1441,6 +1733,59 @@ class ClosedLoopRefiner {
         state.overlapLength = Math.min(40, state.overlapLength + 6);
         actionsTaken.push(`Extended multi-part overlap arms to ${state.overlapLength} bp.`);
         repaired = true;
+      } else if (codes.has('OVERLAP_TM_HIGH') && state.overlapLength > 18) {
+        state.overlapLength = Math.max(18, state.overlapLength - 4);
+        actionsTaken.push(`Shortened multi-part overlap arms to ${state.overlapLength} bp.`);
+        repaired = true;
+      }
+      if (codes.has('OVERLAP_HAIRPIN_CRITICAL')) {
+        state.insertionShift += 6;
+        state.overlapLength = Math.min(40, state.overlapLength + 2);
+        state.excludeVectorPrimerPairs = [];
+        actionsTaken.push(`Shifted vector insertion junction by +6 bp to break overlap hairpin.`);
+        repaired = true;
+      }
+
+      const primerFailureCodes = new Set([
+        'OFF_TARGET_AMPLICON',
+        'SELF_PRIMING_AMPLICON',
+        'HAIRPIN_3P_CRITICAL',
+        'HETERODIMER_3P_CRITICAL',
+        'SELFDIMER_CRITICAL',
+        'TM_MISMATCH_HIGH',
+      ]);
+      const primerDiags = attempt.verification.diagnostics.filter(d => primerFailureCodes.has(d.code));
+      if (primerDiags.length > 0) {
+        let excludedAny = false;
+        for (const d of primerDiags) {
+          const targetLabel = d.data?.pair || d.data?.reaction || null;
+          if (targetLabel === vecPcrLabel && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
+            const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
+            if (!state.excludeVectorPrimerPairs.includes(vKey)) {
+              state.excludeVectorPrimerPairs.push(vKey);
+              excludedAny = true;
+            } else {
+              state.insertionShift += 6;
+              state.excludeVectorPrimerPairs = [];
+              excludedAny = true;
+            }
+          } else if (targetLabel) {
+            const matched = (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
+            if (matched?.forward?.sequence && matched?.reverse?.sequence) {
+              const pKey = `${matched.forward.sequence}|${matched.reverse.sequence}`;
+              const list = state.excludePartPrimerPairs.get(targetLabel) || [];
+              if (!list.includes(pKey)) {
+                list.push(pKey);
+                state.excludePartPrimerPairs.set(targetLabel, list);
+                excludedAny = true;
+              }
+            }
+          }
+        }
+        if (excludedAny) {
+          actionsTaken.push('Excluded failing primer candidate(s) and advanced to next ranked pair.');
+          repaired = true;
+        }
       }
 
       iterations.push({
@@ -1457,6 +1802,9 @@ class ClosedLoopRefiner {
     const final = best || {
       construct: null,
       partPrimers: [],
+      partPcrResults: [],
+      vectorPrimers: null,
+      vectorPcr: null,
       verification: lastFailure || { status: 'fail', passed: false, checks: [], diagnostics: [] },
       method: state.method,
     };
@@ -1477,6 +1825,17 @@ class ClosedLoopRefiner {
         : null,
       ggEnzyme: state.ggEnzyme,
       partCount: workingParts.length,
+      partLengthsBp: workingParts.map(p => p.sequence.length),
+      vectorPreparation: final.vectorPcr ? 'pcr' : state.vectorPreparation === 'pcr' ? 'pcr' : 'linearized',
+      vectorPrimers: final.vectorPrimers || null,
+      vectorPcr: final.vectorPcr
+        ? {
+            length: final.vectorPcr.sequence.length,
+            ampliconCount: final.vectorPcr.ampliconCount,
+            offTargetAmplicons: final.vectorPcr.offTargetAmplicons,
+            thermodynamics: final.vectorPcr.thermodynamics,
+          }
+        : null,
       repaired: iterations.length > 1 && Boolean(final.verification.passed),
       strategyEscalated: state.strategyEscalated,
       escalationReason: state.escalationReason,
@@ -1484,6 +1843,7 @@ class ClosedLoopRefiner {
       iterations,
       construct: final.construct,
       partPrimers: final.partPrimers,
+      partPcrResults: final.partPcrResults || [],
       domestication: state.domesticationLog,
       verification: final.verification,
     };

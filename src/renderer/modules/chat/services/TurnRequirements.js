@@ -1,3 +1,5 @@
+const designEffects = typeof module !== 'undefined' && module.exports ? require('./DesignTaskEvidence') : window.DesignTaskEvidence;
+
 class TurnRequirements {
   static isInterimActionResponse(responseText) {
     if (!responseText || typeof responseText !== 'string') return false;
@@ -1158,6 +1160,7 @@ class TurnRequirements {
       }, [])
       .flatMap(clause => this.expandExperimentClause(clause));
     const wholeRequest = String(originalMessage || '').trim();
+    const effects = designEffects.requested(ChatRequestLanguage, wholeRequest, chat.activeTurnProtocolReferences);
     const actionableClauses = [];
     const requirementsByKey = new Map();
     let inheritedDomain = '';
@@ -1172,6 +1175,8 @@ class TurnRequirements {
       if (!chat.requestRequiresToolExecution(clauseWithDomain)) continue;
       actionableClauses.push(clause);
       let requirement = chat.getRequestClauseEffectRequirement(clause, inheritedDomain);
+      if (effects.length && !requirement?.experimentTarget &&
+          /构建体|(?:实验|克隆|设计)报告|\bconstruct\s+tab\b|\b(?:experiment|design|cloning)\s+report\b/i.test(clause)) continue;
       const target = requirement?.experimentTarget;
       if (target) {
         const projectId = target.projectId || previousProject;
@@ -1203,10 +1208,10 @@ class TurnRequirements {
     }
 
     return {
-      actionableClauseCount: actionableClauses.length,
-      requirements: [...requirementsByKey.values()].filter(requirement =>
+      actionableClauseCount: Math.max(actionableClauses.length, effects.length),
+      requirements: [...effects, ...[...requirementsByKey.values()].filter(requirement =>
         chat.isRequirementSatisfiableByAnyTool(requirement)
-      ),
+      )],
     };
   }
 
@@ -1266,6 +1271,7 @@ class TurnRequirements {
    */
   static assignRecordsToRequirements(successfulRecords, requirements) {
     const records = successfulRecords.slice();
+    if (requirements.some(step => step.artifactEffect)) records.push(...designEffects.project(successfulRecords));
     const slots = [];
     requirements.forEach((requirement, requirementIndex) => {
       const requiredCount = Math.max(1, Number(requirement.count) || 1);
@@ -1283,7 +1289,8 @@ class TurnRequirements {
         const record = records[recordIndex];
         let matches = false;
         try {
-          matches = requirement.matcher(record.tool, record);
+          matches = Boolean(requirement.artifactEffect) === Boolean(record.artifactEffect) &&
+            requirement.matcher(record.tool, record);
         } catch (e) {
           matches = false;
         }
@@ -1337,7 +1344,12 @@ class TurnRequirements {
       String(toolExecutionState?.originalMessage || ''),
       toolExecutionState?.projectRefs
     );
-    const unassigned = chat.assignRecordsToRequirements(successfulRecords, requirements);
+    // A partial workflow is never a successful tool. Its confirmed individual
+    // deliveries still count in the incomplete notice, without granting retry.
+    const partial = (toolExecutionState?.records || []).filter(r => r.status === 'failed' && r.artifactReceipt?.partial);
+    const unassigned = chat.assignRecordsToRequirements([
+      ...successfulRecords, ...partial.map(r => ({ artifactReceipt: r.artifactReceipt })),
+    ], requirements);
 
     return requirements
       .map((requirement, requirementIndex) => ({ requirement, remaining: unassigned.get(requirementIndex) || 0 }))

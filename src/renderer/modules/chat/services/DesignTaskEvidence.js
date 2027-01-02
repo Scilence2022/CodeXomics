@@ -1,0 +1,172 @@
+// Turn-local evidence for a compound request. A tool's execution status alone
+// cannot establish the content or delivery of an artifact.
+class DesignTaskEvidence {
+  static labels = {
+    design: ['设计记录', 'design record'],
+    protocol: ['引用方案匹配', 'referenced protocol match'],
+    verification: ['六门验证证据', 'six verification records'],
+    preparation: ['载体 PCR 线性化设计与验证', 'vector PCR linearization preparation'],
+    tab: ['构建体标签页', 'construct tab'],
+    report: ['完整报告已保存', 'saved complete report'],
+  };
+
+  static requested(language, message, protocolIds = []) {
+    const text = language.maskQuoted(message);
+    if (!/构建体|克隆|门验证|\b(?:construct|clon(?:e|ing)|gate)\b/i.test(text)) return [];
+    if (language.isInstructional(text) || language.forbidsTools(text) || language.isNegative(text)) return [];
+    const tab = /打开[^，。；]{0,12}?构建体(?:标签页|页签)|\bopen\b.{0,30}?\bconstruct\s+tab\b/i.test(text);
+    const verification = /(?:6|六)\s*门验证|\b(?:six|6)[ -]gate\b/i.test(text);
+    const report = /导出[^，。；]{0,12}?(?:实验|设计|克隆)?报告|\bexport\b.{0,40}?\breport\b/i.test(text);
+    const design = /完成设计|克隆到|克隆至|克隆设计|\bclone\b.+?\binto\b|\bcloning design\b/i.test(text);
+    if (!tab && !(design && (verification || report)) && !(verification && report)) return [];
+    const effects = [];
+    if (design) effects.push('design');
+    if (design && (protocolIds.length || /引用的?实验方案|referenced protocol/i.test(text))) effects.push('protocol');
+    if (verification) effects.push('verification');
+    // An explicit constraint with no supported receipt must remain unresolved.
+    if (
+      design &&
+      /(?:质粒(?:模[版板])?|载体|骨架|\b(?:plasmid|vector|backbone)\b)[^，,。.;；\n]{0,25}?PCR|PCR[^，,。.;；\n]{0,25}?(?:质粒|载体|骨架|\b(?:plasmid|vector|backbone)\b)/i.test(
+        text
+      )
+    )
+      effects.push('preparation');
+    if (tab) effects.push('tab');
+    if (report) effects.push('report');
+    return effects.map(effect => ({
+      capability: effect === 'design' ? 'design_record' : 'design_' + effect,
+      artifactEffect: effect,
+      clause: this.labels[effect][/\p{Script=Han}/u.test(text) ? 0 : 1],
+      count: 1,
+      matcher: (_, record) =>
+        record?.artifactEffect === effect &&
+        (effect !== 'protocol' || (protocolIds.length > 0 && protocolIds.every(id => record.protocolIds.includes(id)))),
+    }));
+  }
+
+  static valid(data) {
+    return (
+      data &&
+      data.success !== false &&
+      !data.cancelled &&
+      !data.canceled &&
+      !data.callOnly &&
+      data.executed !== false &&
+      !['cancelled', 'failed'].includes(data.executionStatus)
+    );
+  }
+
+  // Capture only bounded metadata before generic result compaction.
+  static read(tool, payload, params = {}) {
+    const workflow = tool === 'run_experiment_design_workflow';
+    const design = workflow || tool === 'design_and_verify_cloning';
+    if (!design && !['verify_cloning_construct', 'open_construct_in_tab', 'export_cloning_protocol'].includes(tool))
+      return null;
+    const data = payload?.result ?? payload;
+    const partial = workflow && data?.errorCode === 'DELIVERY_INCOMPLETE' && data?.executionStatus === 'partial';
+    if (!partial && (!this.valid(payload) || !this.valid(data) || data.success !== true)) return null;
+    if (partial && (data.cancelled || data.callOnly || data.executed === false || payload?.cancelled)) return null;
+    const id = data.constructId;
+    if (typeof id !== 'string' || !id.trim() || (params.constructId && params.constructId !== id)) return null;
+    const effects = [];
+    const verification = tool === 'verify_cloning_construct' ? data : design ? data.verification : null;
+    const checks = verification?.checks;
+    const complete =
+      verification?.passed === true &&
+      verification.status === 'pass' &&
+      !verification.failCount &&
+      !verification.warnCount &&
+      !verification.notEvaluatedCount &&
+      !verification.diagnostics?.some?.(d => ['warn', 'fail', 'error'].includes(d?.severity)) &&
+      Array.isArray(checks) &&
+      checks.length === 6 &&
+      checks.some(c => c?.status === 'pass') &&
+      [1, 2, 3, 4, 5, 6].every(n =>
+        checks.some(
+          c =>
+            typeof c?.gate === 'string' &&
+            c.gate.startsWith('G' + n + '_') &&
+            ((c.status === 'not_applicable' && typeof c.summary === 'string' && c.summary.trim()) ||
+              (c.status === 'pass' && typeof c.metrics === 'object' && Object.keys(c.metrics || {}).length > 0))
+        )
+      );
+    const protocolIds = [];
+    if (design && (partial || !['fail', 'incomplete'].includes(data.status))) {
+      effects.push('design');
+      if (data.pinnedProtocol?.id && !data.strategyEscalated && !data.optimization?.strategyEscalated) {
+        protocolIds.push(data.pinnedProtocol.id);
+        effects.push('protocol');
+      }
+      if (
+        complete &&
+        data.vectorPreparation === 'pcr' &&
+        data.vectorPrimers?.forward?.sequence &&
+        data.vectorPrimers?.reverse?.sequence
+      ) {
+        effects.push('preparation');
+      }
+    }
+    if (complete && (design || tool === 'verify_cloning_construct')) effects.push('verification');
+    const tab = workflow ? data.deliverables?.constructTab : tool === 'open_construct_in_tab' && data;
+    if (this.valid(tab) && tab.success && tab.windowId && tab.constructId === id) effects.push('tab');
+    const report = workflow ? data.deliverables?.report : tool === 'export_cloning_protocol' && data;
+    if (
+      this.valid(report) &&
+      report.success &&
+      report.constructId === id &&
+      report.delivery?.report === 'saved' &&
+      !report.reportEvidence?.missingSourceLengths &&
+      !['fail', 'incomplete'].includes(report.reportEvidence?.status)
+    )
+      effects.push('report');
+    return { id, effects, protocolIds, partial };
+  }
+
+  static receipt(record) {
+    return record.artifactReceipt ?? this.read(record.tool, record.resultSummary, record.parameters);
+  }
+
+  static project(records) {
+    const items = records.map(r => this.receipt(r)).filter(Boolean);
+    const target = items.findLast(item => item.effects.includes('design')) || items.at(-1);
+    return items
+      .filter(item => item.id === target?.id)
+      .flatMap(item => item.effects.map(artifactEffect => ({ artifactEffect, protocolIds: item.protocolIds })));
+  }
+
+  static duplicate(tool, state) {
+    const effect =
+      tool.tool_name === 'open_construct_in_tab'
+        ? 'tab'
+        : tool.tool_name === 'export_cloning_protocol'
+          ? 'report'
+          : null;
+    if (!effect || !tool.parameters?.constructId || !state?.designRequirements?.some(r => r.artifactEffect === effect))
+      return false;
+    if (/再次|重新导出|再打开|另存|\b(?:again|twice|another|separate)\b/i.test(state.originalMessage)) return false;
+    return state.records.some(r => {
+      if (r.tool !== 'run_experiment_design_workflow' || r.status !== 'success') return false;
+      const receipt = this.receipt(r);
+      return receipt?.id === tool.parameters.constructId && receipt.effects.includes(effect);
+    });
+  }
+
+  static notice(state, pending) {
+    const zh = /\p{Script=Han}/u.test(state.originalMessage);
+    const missing = pending.map(step => step.clause || step.capability);
+    if (!missing.length) missing.push(zh ? '工作流报告部分交付未完成' : 'incomplete workflow delivery');
+    const confirmed = state.designRequirements.filter(r => !pending.some(p => p.capability === r.capability));
+    const join = zh ? '、' : ', ';
+    return [
+      zh ? '任务未完成。' : 'Task incomplete.',
+      confirmed.length &&
+        (zh ? '已有证据的项目包括 ' : 'Confirmed items include ') + confirmed.map(r => r.clause).join(join),
+      (zh ? '缺少证据的项目包括 ' : 'Missing evidence for ') + missing.join(join),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = DesignTaskEvidence;
+else window.DesignTaskEvidence = DesignTaskEvidence;
