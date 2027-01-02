@@ -46,7 +46,7 @@ inputs:
     default: auto
   parts:
     type: array
-    description: Optional ordered list of 2-8 DNA parts for multi-part Golden Gate or NEBuilder/Gibson assembly
+    description: Optional ordered list of DNA parts (1+ parts; 2+ for multi-part Golden Gate, In-Fusion, or NEBuilder/Gibson assembly)
     default: []
   mutation_spec:
     type: object
@@ -194,7 +194,7 @@ agent_notes: |
   - Inspect cloning_result.iterations and cloning_result.verification.diagnostics: explain any
     automatic repairs performed (such as enzyme switching, synonymous domestication, frame padding,
     homology arm adjustment, or strategy escalation to NEBuilder HiFi).
-  - For multi-part cloning (2-8 non-contiguous fragments), pass `parts` to `run_experiment_design_workflow`, `design_and_verify_cloning`, or `plan_cloning_strategy` (with `method: 'golden_gate'`, `'nebuilder'`, `'gibson'`, or `'in_fusion'`; internal Type IIS sites are domesticated automatically). When the user requests end-to-end design, verification, tab opening, and full report export, prefer a single `run_experiment_design_workflow` call over manually chaining 4–5 separate tools.
+  - For multi-part cloning (2+ non-contiguous fragments of arbitrary count), pass `parts` to `run_experiment_design_workflow`, `design_and_verify_cloning`, or `plan_cloning_strategy` (with `method: 'golden_gate'`, `'nebuilder'`, `'gibson'`, or `'in_fusion'`; internal Type IIS sites are domesticated and junction overlap splits are rebalanced automatically). When the user requests end-to-end design, verification, tab opening, and full report export, prefer a single `run_experiment_design_workflow` call over manually chaining 4–5 separate tools.
   - For site-directed mutagenesis (point mutations, codon substitutions like `K42A`, insertions, or deletions), pass `method: 'mutagenesis'` and `mutationSpec` (or `aaMutation`) to `design_and_verify_cloning`.
   - For CRISPR sgRNA / shRNA / short linker oligo duplex cloning into BbsI/BsmBI/dual-enzyme vectors, pass `method: 'oligo_annealing'`, `spacerSequence`, and optionally `prependGForU6: true`.
   - Call `export_cloning_protocol` with the returned `constructId` (`format: 'all', includeGelFigure: true, openInTab: true`) to persist and open the complete experimental design report (with embedded diagnostic gel SVG and CSV oligo ordering sheet) in a new workspace Markdown reader tab.

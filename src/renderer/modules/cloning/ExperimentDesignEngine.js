@@ -97,6 +97,7 @@ class ExperimentDesignEngine {
     if (method === 'oligo_annealing' || params.spacerSequence) return 'oligo_annealing';
     if (method === 'mutagenesis' || params.mutationSpec || params.aaMutation || (Array.isArray(params.mutations) && params.mutations.length)) return 'mutagenesis';
     if (Array.isArray(params.parts) && params.parts.length >= 2) return 'multi_part_cloning';
+    if (Array.isArray(params.parts) && params.parts.length === 1) return 'cloning';
 
     const hasCloningInputs = Boolean(
       params.vector ||

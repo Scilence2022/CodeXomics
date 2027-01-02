@@ -570,6 +570,8 @@ class ClosedLoopRefiner {
       overlapMin,
       overlapMax,
       overlapShift: 0,
+      vecLeftOverlapShare: 0,
+      vecRightOverlapShare: 0,
       framePad5p: '',
       framePad3p: '',
       stripStopCodon: Boolean(stripStopCodon),
@@ -607,6 +609,8 @@ class ClosedLoopRefiner {
         state.insertionPosition,
         state.overlapLength,
         state.overlapShift,
+        state.vecLeftOverlapShare,
+        state.vecRightOverlapShare,
         state.framePad5p,
         state.framePad3p,
         state.stripStopCodon,
@@ -1303,15 +1307,26 @@ class ClosedLoopRefiner {
     } else {
       // Seamless overlap assembly: nebuilder / gibson / in_fusion / overlap_pcr
       const pos0 = ((state.insertionPosition - 1 + state.overlapShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
+      const armLen = state.overlapLength;
+      const linVecRaw =
+        vecTopology === 'circular' ? vecSeq.slice(pos0) + vecSeq.slice(0, pos0) : vecSeq;
       let linearizedVec;
       let mappedVecFeatures;
+      let vec0Share = 0;
+      let vec1Share = 0;
       if (state.vectorPreparation === 'pcr') {
+        vec0Share = Math.max(0, Math.min(armLen, state.vecLeftOverlapShare || 0));
+        vec1Share = Math.max(0, Math.min(armLen, state.vecRightOverlapShare || 0));
+        const vecForwardTail = vec1Share > 0 ? insSeq.slice(-vec1Share) : '';
+        const vecReverseTail = vec0Share > 0 ? Cloning.reverseComplement(insSeq.slice(0, vec0Share)) : '';
         const vecPrep = this._prepareVectorByPcr({
           vecSeq,
           vecTopology,
           vecFeatures,
           vecName,
           pos0,
+          forwardTail: vecForwardTail,
+          reverseTail: vecReverseTail,
           targetTm: state.targetTm,
           minPrimerLength: state.minPrimerLength,
           maxPrimerLength: state.maxPrimerLength,
@@ -1349,7 +1364,7 @@ class ClosedLoopRefiner {
           usedLinearizationEnzyme = null;
         }
         if (!linearizedVec) {
-          linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+          linearizedVec = linVecRaw;
           mappedVecFeatures = Cloning._mapFeaturesToFragment(
             vecFeatures,
             vecSeq.length,
@@ -1360,7 +1375,7 @@ class ClosedLoopRefiner {
           ).mapped;
         }
       } else {
-        linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+        linearizedVec = linVecRaw;
         mappedVecFeatures = Cloning._mapFeaturesToFragment(
           vecFeatures,
           vecSeq.length,
@@ -1371,10 +1386,12 @@ class ClosedLoopRefiner {
         ).mapped;
       }
 
-      const armLen = state.overlapLength;
+      const flankBase = state.vectorPreparation === 'pcr' ? linVecRaw : linearizedVec;
+      const insLeftShare = Math.max(0, armLen - vec0Share);
+      const insRightShare = Math.max(0, armLen - vec1Share);
       // Right end of linearizedVec meets 5' end of insert; left end of linearizedVec meets 3' end of insert
-      const vectorLeftFlank = linearizedVec.slice(linearizedVec.length - armLen);
-      const vectorRightFlank = linearizedVec.slice(0, armLen);
+      const vectorLeftFlank = insLeftShare > 0 ? flankBase.slice(-insLeftShare) : '';
+      const vectorRightFlank = insRightShare > 0 ? flankBase.slice(0, insRightShare) : '';
 
       const primerDesign = Designer.designCloningPrimers(insSeq, {
         method,
@@ -1796,6 +1813,25 @@ class ClosedLoopRefiner {
       if (
         isSeamless &&
         severeDimerOrHairpin &&
+        state.vectorPreparation === 'pcr' &&
+        (state.hasExplicitInsertionPosition || state.hasExplicitFusionOrProtein || state.overlapShift >= 90) &&
+        (state.vecLeftOverlapShare === 0 || state.vecRightOverlapShare === 0)
+      ) {
+        const halfArm = Math.ceil(state.overlapLength / 2);
+        if (state.vecLeftOverlapShare === 0) {
+          state.vecLeftOverlapShare = halfArm;
+        } else {
+          state.vecRightOverlapShare = halfArm;
+        }
+        state.excludePrimerPairs = [];
+        state.excludeVectorPrimerPairs = [];
+        actionsTaken.push(
+          `Rebalanced vector/insert PCR overlap split (${state.vecLeftOverlapShare}/${state.vecRightOverlapShare} bp on vector primers) to resolve primer dimer/hairpin.`
+        );
+        changed = true;
+      } else if (
+        isSeamless &&
+        severeDimerOrHairpin &&
         !state.hasExplicitInsertionPosition &&
         !state.hasExplicitFusionOrProtein &&
         state.overlapShift < 90
@@ -1850,11 +1886,11 @@ class ClosedLoopRefiner {
   }
 
   /**
-   * Closed-loop multi-part assembly (2..8 parts into a vector) using Golden Gate
-   * or NEBuilder/Gibson seamless assembly. Designs PCR primers for every part,
+   * Closed-loop multi-part assembly (arbitrary 2+ parts into a vector) using Golden Gate
+   * or NEBuilder/Gibson/In-Fusion seamless assembly. Designs PCR primers for every part,
    * independently simulates PCR for every part + multi-part assembly, runs 6-gate
-   * verification, and automatically domesticates internal Type IIS sites or tunes
-   * overlap arms until all gates pass.
+   * verification, and automatically domesticates internal Type IIS sites, rebalances
+   * junction overlap splits, or tunes overlap arms until all gates pass.
    */
   static runMultiPart({
     vector,
@@ -1985,6 +2021,11 @@ class ClosedLoopRefiner {
 
     const junctionCount = workingParts.length + 1;
     const clampedOverlap = Math.max(overlapMin, Math.min(overlapMax, effOverlapLength));
+    const initialLeftShares = Array.from({ length: junctionCount }, (_, j) => {
+      if (j === 0) return clampedOverlap;
+      if (j === junctionCount - 1) return 0;
+      return Math.ceil(clampedOverlap / 2);
+    });
 
     const state = {
       method: initialMethod,
@@ -1996,6 +2037,8 @@ class ClosedLoopRefiner {
       insertionShift: 0,
       overlapLength: clampedOverlap,
       junctionOverlapLengths: Array(junctionCount).fill(clampedOverlap),
+      junctionLeftShares: initialLeftShares,
+      triedJunctionSplits: initialLeftShares.map(s => new Set([s])),
       minPrimerLength: Math.max(15, effMinPrimerLen),
       maxPrimerLength: Math.max(22, effMaxPrimerLen),
       vectorPreparation: useVectorPcr || autoNeedsVecPcr ? 'pcr' : normalizedVecPrep,
@@ -2008,6 +2051,177 @@ class ClosedLoopRefiner {
       escalationReason: null,
     };
     targetTm = effTargetTm;
+
+    const setJunctionOverlapLength = (j, nextLen) => {
+      const oldLen = state.junctionOverlapLengths[j];
+      const oldShare = state.junctionLeftShares[j];
+      state.junctionOverlapLengths[j] = nextLen;
+      if (j === 0 && oldShare === oldLen) {
+        state.junctionLeftShares[j] = nextLen;
+      } else if (j === junctionCount - 1 && oldShare === 0) {
+        state.junctionLeftShares[j] = 0;
+      } else {
+        state.junctionLeftShares[j] = Math.max(0, Math.min(nextLen, Math.round((oldShare / Math.max(1, oldLen)) * nextLen)));
+      }
+      state.triedJunctionSplits[j] = new Set([state.junctionLeftShares[j]]);
+    };
+
+    const scoreQuickReaction = (seq, leftFlank, rightFlank, reactionTargetTm, isVector = false) => {
+      try {
+        const opts = isVector
+          ? {
+              method: 'pcr',
+              forwardTail: leftFlank,
+              reverseTail: rightFlank,
+              targetTm: reactionTargetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              ...(maxTmDiffC ? { maxTmDiffC } : {}),
+              topN: 1,
+              maxEndCandidates: 4,
+              ...(tmConditions ? { conditions: tmConditions } : {}),
+              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
+            }
+          : {
+              method: state.method,
+              vectorLeftFlank: leftFlank,
+              vectorRightFlank: rightFlank,
+              targetTm: reactionTargetTm,
+              minPrimerLength: state.minPrimerLength,
+              maxPrimerLength: state.maxPrimerLength,
+              ...(maxTmDiffC ? { maxTmDiffC } : {}),
+              topN: 1,
+              maxEndCandidates: 4,
+              ...(tmConditions ? { conditions: tmConditions } : {}),
+              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
+            };
+        const res = Designer.designCloningPrimers(seq, opts);
+        const bestPair = res?.best;
+        if (!bestPair) return 1000;
+        let pen = 0;
+        const hd = bestPair.heteroDimer;
+        if (hd?.flagged) pen += hd.involves3Prime && hd.deltaG < -6.5 ? 200 : 25;
+        for (const side of [bestPair.forward, bestPair.reverse]) {
+          if (side?.hairpin?.flagged) pen += side.hairpin.involves3Prime && side.hairpin.deltaG < -3.5 ? 200 : 20;
+          if (side?.selfDimer?.flagged) {
+            if (side.selfDimer.involves3Prime && side.selfDimer.deltaG < -6.5) pen += 200;
+            else if (side.selfDimer.deltaG < -9.5) pen += 20;
+          }
+          if (side?.repeats?.longestRun?.length > 5) pen += 10;
+        }
+        const warnTmLimit = Number.isFinite(Number(maxTmDiffC)) && Number(maxTmDiffC) > 0 ? Number(maxTmDiffC) : 3;
+        if (bestPair.tmDifference > warnTmLimit) pen += 15;
+        return pen + (bestPair.designScore || 0) * 0.01;
+      } catch {
+        return 1000;
+      }
+    };
+
+    const scoreOverlapWindow = ovSeq => {
+      if (!ovSeq) return 1000;
+      let pen = 0;
+      const tm = Designer.calculateTm(ovSeq, tmConditions || {});
+      if (tm < 45) pen += 200;
+      else if (tm < 48 || tm > 72) pen += 25;
+      const hp = Designer.calculateHairpin(ovSeq, tmConditions || {});
+      if (hp?.flagged) pen += hp.deltaG < -4.0 ? 200 : 25;
+      return pen;
+    };
+
+    const evaluateJunctionSplitCandidate = (j, candLeftShare, linVecRaw) => {
+      const L = state.junctionOverlapLengths[j];
+      const leftShare = Math.max(0, Math.min(L, candLeftShare));
+      const rightShare = L - leftShare;
+      const getShare = idx => (idx === j ? leftShare : state.junctionLeftShares[idx]);
+
+      const ovLeft =
+        leftShare > 0
+          ? j === 0
+            ? linVecRaw.slice(-leftShare)
+            : workingParts[j - 1].sequence.slice(-leftShare)
+          : '';
+      const ovRight =
+        rightShare > 0
+          ? j === junctionCount - 1
+            ? linVecRaw.slice(0, rightShare)
+            : workingParts[j].sequence.slice(0, rightShare)
+          : '';
+      let totalScore = scoreOverlapWindow(ovLeft + ovRight);
+
+      const scorePartIdx = idx => {
+        if (idx < 0) {
+          const l0 = state.junctionOverlapLengths[0];
+          const lN = state.junctionOverlapLengths[junctionCount - 1];
+          const v0 = Math.max(0, l0 - getShare(0));
+          const vN = Math.max(0, Math.min(lN, getShare(junctionCount - 1)));
+          const fTail = vN > 0 ? workingParts[workingParts.length - 1].sequence.slice(-vN) : '';
+          const rTail = v0 > 0 ? Cloning.reverseComplement(workingParts[0].sequence.slice(0, v0)) : '';
+          return scoreQuickReaction(linVecRaw, fTail, rTail, targetTm, true);
+        }
+        const p = workingParts[idx];
+        const lArm = state.junctionOverlapLengths[idx];
+        const rArm = state.junctionOverlapLengths[idx + 1];
+        const lS = Math.max(0, Math.min(lArm, getShare(idx)));
+        const rS = Math.max(0, Math.min(rArm, rArm - getShare(idx + 1)));
+        const lFlank = lS > 0 ? (idx === 0 ? linVecRaw.slice(-lS) : workingParts[idx - 1].sequence.slice(-lS)) : '';
+        const rFlank = rS > 0 ? (idx === workingParts.length - 1 ? linVecRaw.slice(0, rS) : workingParts[idx + 1].sequence.slice(0, rS)) : '';
+        return scoreQuickReaction(p.sequence, lFlank, rFlank, state.partTargetTms.get(p.name) ?? targetTm, false);
+      };
+
+      const leftSide = j === 0 ? -1 : j - 1;
+      const rightSide = j === junctionCount - 1 ? -1 : j;
+      if (leftSide >= 0 || state.vectorPreparation === 'pcr') totalScore += scorePartIdx(leftSide);
+      if (rightSide >= 0 || state.vectorPreparation === 'pcr') totalScore += scorePartIdx(rightSide);
+      return totalScore;
+    };
+
+    const findBestJunctionSplit = (junctionIndices, touchedJunctions, linVecRaw) => {
+      let bestChoice = null;
+      for (const j of junctionIndices) {
+        if (j < 0 || j >= junctionCount || touchedJunctions.has(j)) continue;
+        const adjustable = (j > 0 && j < junctionCount - 1) || state.vectorPreparation === 'pcr';
+        if (!adjustable) continue;
+        const L = state.junctionOverlapLengths[j];
+        const currentScore = evaluateJunctionSplitCandidate(j, state.junctionLeftShares[j], linVecRaw);
+        const candidates = [
+          0,
+          L,
+          Math.max(0, Math.round(L * 0.25)),
+          Math.min(L, Math.round(L * 0.75)),
+          Math.ceil(L / 2),
+        ].filter((v, idx, arr) => arr.indexOf(v) === idx && !state.triedJunctionSplits[j].has(v));
+        for (const candShare of candidates) {
+          const score = evaluateJunctionSplitCandidate(j, candShare, linVecRaw);
+          const improvement = currentScore - score;
+          if (
+            !bestChoice ||
+            score < bestChoice.score ||
+            (score === bestChoice.score && improvement > bestChoice.improvement)
+          ) {
+            bestChoice = { j, leftShare: candShare, rightShare: L - candShare, score, currentScore, improvement };
+          }
+        }
+      }
+      return bestChoice;
+    };
+
+    const isTailDrivenPrimerIssue = (pairObj, diagCode) => {
+      const fTail = pairObj?.forward?.fivePrimeTail || '';
+      const rTail = pairObj?.reverse?.fivePrimeTail || '';
+      if (!fTail && !rTail) return false;
+      if (diagCode === 'HETERODIMER_3P_CRITICAL' && fTail && rTail) {
+        if (Designer.calculateDimer(fTail, rTail, tmConditions || {})?.flagged) return true;
+      }
+      if (diagCode === 'SELFDIMER_CRITICAL' || diagCode === 'SELFDIMER_MODERATE') {
+        if (fTail && Designer.calculateDimer(fTail, fTail, tmConditions || {})?.flagged) return true;
+        if (rTail && Designer.calculateDimer(rTail, rTail, tmConditions || {})?.flagged) return true;
+      }
+      if (diagCode === 'HAIRPIN_3P_CRITICAL') {
+        if (fTail && Designer.calculateHairpin(fTail, tmConditions || {})?.flagged) return true;
+        if (rTail && Designer.calculateHairpin(rTail, tmConditions || {})?.flagged) return true;
+      }
+      return false;
+    };
 
     const buildMultiPartCdsTargets = construct => {
       const targets = [];
@@ -2037,11 +2251,14 @@ class ClosedLoopRefiner {
     };
 
     const vecPcrLabel = `${vecName} (vector PCR)`;
+    const partAttemptCache = new Map();
+    const vecAttemptCache = new Map();
     const iterations = [];
     let best = null;
     let lastFailure = null;
     let initialPenaltyScore = null;
-    const cap = Math.max(1, Math.min(10, Number(maxIterations) || 6));
+    const defaultCap = Math.max(6, Math.min(12, 4 + workingParts.length));
+    const cap = Math.max(1, Math.min(16, Number(maxIterations) || defaultCap));
 
     for (let iter = 1; iter <= cap; iter++) {
       signal?.throwIfAborted?.();
@@ -2055,6 +2272,9 @@ class ClosedLoopRefiner {
 
       try {
         const pos0 = ((state.insertionPosition - 1 + state.insertionShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
+        const linVecRawDefault =
+          vecTopology === 'circular' ? vecSeq.slice(pos0) + vecSeq.slice(0, pos0) : vecSeq;
+        let currentLinVecRaw = linVecRawDefault;
         const partPrimers = [];
         const partPcrResults = [];
         let vectorPrimers = null;
@@ -2187,22 +2407,38 @@ class ClosedLoopRefiner {
           let linVec;
           let vecMappedFeatures;
           if (state.vectorPreparation === 'pcr') {
-            const vecPrep = this._prepareVectorByPcr({
-              vecSeq,
-              vecTopology,
-              vecFeatures,
-              vecName,
-              pos0,
-              targetTm,
-              minPrimerLength: state.minPrimerLength,
-              maxPrimerLength: state.maxPrimerLength,
-              maxTmDiffC,
-              excludePairKeys: state.excludeVectorPrimerPairs,
-              tmConditions,
-              pcrProtocol: protocols?.pcr || null,
-              Cloning,
-              Designer,
-            });
+            currentLinVecRaw = linVecRawDefault;
+            const vec0Share = Math.max(0, state.junctionOverlapLengths[0] - state.junctionLeftShares[0]);
+            const vecNShare = Math.max(
+              0,
+              Math.min(state.junctionOverlapLengths[junctionCount - 1], state.junctionLeftShares[junctionCount - 1])
+            );
+            const vecForwardTail = vecNShare > 0 ? workingParts[workingParts.length - 1].sequence.slice(-vecNShare) : '';
+            const vecReverseTail =
+              vec0Share > 0 ? Cloning.reverseComplement(workingParts[0].sequence.slice(0, vec0Share)) : '';
+            const vecCacheKey = `${state.method}|${pos0}|${vecForwardTail}|${vecReverseTail}|${targetTm}|${state.minPrimerLength}|${state.maxPrimerLength}|${state.excludeVectorPrimerPairs.join(',')}`;
+            let vecPrep = vecAttemptCache.get(vecCacheKey);
+            if (!vecPrep) {
+              vecPrep = this._prepareVectorByPcr({
+                vecSeq,
+                vecTopology,
+                vecFeatures,
+                vecName,
+                pos0,
+                forwardTail: vecForwardTail,
+                reverseTail: vecReverseTail,
+                targetTm,
+                minPrimerLength: state.minPrimerLength,
+                maxPrimerLength: state.maxPrimerLength,
+                maxTmDiffC,
+                excludePairKeys: state.excludeVectorPrimerPairs,
+                tmConditions,
+                pcrProtocol: protocols?.pcr || null,
+                Cloning,
+                Designer,
+              });
+              vecAttemptCache.set(vecCacheKey, vecPrep);
+            }
             vectorPrimers = vecPrep.vectorPrimers;
             vectorPcr = vecPrep.vectorPcr;
             linVec = vecPrep.linearizedVec;
@@ -2231,12 +2467,14 @@ class ClosedLoopRefiner {
               linVec = null;
             }
             if (!linVec) {
-              linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+              linVec = linVecRawDefault;
               vecMappedFeatures = Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped;
             }
+            currentLinVecRaw = linVec;
           } else {
-            linVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+            linVec = linVecRawDefault;
             vecMappedFeatures = Cloning._mapFeaturesToFragment(vecFeatures, vecSeq.length, pos0, vecSeq.length, true, 0).mapped;
+            currentLinVecRaw = linVec;
           }
           simulatedParts.push({
             name: vecName,
@@ -2245,49 +2483,65 @@ class ClosedLoopRefiner {
             features: vecMappedFeatures,
           });
 
-          // Per-junction adaptive overlap lengths prevent AT-rich vs GC-rich oscillation
+          // Per-junction adaptive overlap lengths and splits prevent AT/GC oscillation and internal tail dimers
           for (let i = 0; i < workingParts.length; i++) {
             const p = workingParts[i];
             const excludePairKeys = state.excludePartPrimerPairs.get(p.name) || [];
             const leftArm = state.junctionOverlapLengths[i];
             const rightArm = state.junctionOverlapLengths[i + 1];
-            const leftHalf = Math.ceil(leftArm / 2);
-            const rightHalf = Math.ceil(rightArm / 2);
+            const leftShare = Math.max(0, Math.min(leftArm, state.junctionLeftShares[i]));
+            const rightShare = Math.max(0, Math.min(rightArm, rightArm - state.junctionLeftShares[i + 1]));
             const leftFlank =
-              i === 0 ? linVec.slice(linVec.length - leftArm) : workingParts[i - 1].sequence.slice(-leftHalf);
+              leftShare > 0
+                ? i === 0
+                  ? currentLinVecRaw.slice(-leftShare)
+                  : workingParts[i - 1].sequence.slice(-leftShare)
+                : '';
             const rightFlank =
-              i === workingParts.length - 1 ? linVec.slice(0, rightArm) : workingParts[i + 1].sequence.slice(0, rightHalf);
-            const designed = Designer.designCloningPrimers(p.sequence, {
-              method: state.method,
-              vectorLeftFlank: leftFlank,
-              vectorRightFlank: rightFlank,
-              targetTm: state.partTargetTms.get(p.name) ?? targetTm,
-              minPrimerLength: state.minPrimerLength,
-              maxPrimerLength: state.maxPrimerLength,
-              ...(maxTmDiffC ? { maxTmDiffC } : {}),
-              excludePairKeys,
-              ...(tmConditions ? { conditions: tmConditions } : {}),
-              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
-            });
-            if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
-            const tmpl = p.pcrTemplate?.sequence
-              ? {
-                  sequence: p.pcrTemplate.sequence,
-                  topology: p.pcrTemplate.topology || 'linear',
-                  chromosome: p.pcrTemplate.name || p.name,
-                  features: p.pcrTemplate.features || p.features,
-                }
-              : { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features };
-            const pcr = Cloning.pcr(
-              {
-                forward: designed.best.forward.sequence,
-                reverse: designed.best.reverse.sequence,
-                forwardTail: designed.best.forward.fivePrimeTail,
-                reverseTail: designed.best.reverse.fivePrimeTail,
-              },
-              { ...tmpl, ...(tmConditions ? { bindingStringency: tmConditions } : {}) }
-            );
-            partPrimers.push({ part: p.name, ...designed.best });
+              rightShare > 0
+                ? i === workingParts.length - 1
+                  ? currentLinVecRaw.slice(0, rightShare)
+                  : workingParts[i + 1].sequence.slice(0, rightShare)
+                : '';
+            const partTargetTm = state.partTargetTms.get(p.name) ?? targetTm;
+            const partCacheKey = `${state.method}|${i}|${p.name}|${p.sequence.length}|${leftFlank}|${rightFlank}|${partTargetTm}|${state.minPrimerLength}|${state.maxPrimerLength}|${excludePairKeys.join(',')}`;
+            let cachedPart = partAttemptCache.get(partCacheKey);
+            if (!cachedPart) {
+              const designed = Designer.designCloningPrimers(p.sequence, {
+                method: state.method,
+                vectorLeftFlank: leftFlank,
+                vectorRightFlank: rightFlank,
+                targetTm: partTargetTm,
+                minPrimerLength: state.minPrimerLength,
+                maxPrimerLength: state.maxPrimerLength,
+                ...(maxTmDiffC ? { maxTmDiffC } : {}),
+                excludePairKeys,
+                ...(tmConditions ? { conditions: tmConditions } : {}),
+                ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
+              });
+              if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
+              const tmpl = p.pcrTemplate?.sequence
+                ? {
+                    sequence: p.pcrTemplate.sequence,
+                    topology: p.pcrTemplate.topology || 'linear',
+                    chromosome: p.pcrTemplate.name || p.name,
+                    features: p.pcrTemplate.features || p.features,
+                  }
+                : { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features };
+              const pcr = Cloning.pcr(
+                {
+                  forward: designed.best.forward.sequence,
+                  reverse: designed.best.reverse.sequence,
+                  forwardTail: designed.best.forward.fivePrimeTail,
+                  reverseTail: designed.best.reverse.fivePrimeTail,
+                },
+                { ...tmpl, ...(tmConditions ? { bindingStringency: tmConditions } : {}) }
+              );
+              cachedPart = { best: designed.best, pcr };
+              partAttemptCache.set(partCacheKey, cachedPart);
+            }
+            const { best: designedBest, pcr } = cachedPart;
+            partPrimers.push({ part: p.name, ...designedBest });
             partPcrResults.push({ label: p.name, pcrResult: pcr });
             simulatedParts.push({
               name: p.name,
@@ -2442,15 +2696,58 @@ class ClosedLoopRefiner {
         return -1;
       };
 
+      const repairPos0 = ((state.insertionPosition - 1 + state.insertionShift) % vecSeq.length + vecSeq.length) % vecSeq.length;
+      const repairLinVecRaw =
+        vecTopology === 'circular' ? vecSeq.slice(repairPos0) + vecSeq.slice(0, repairPos0) : vecSeq;
+      const touchedJunctions = new Set();
+
+      const applyJunctionSplit = (choice, reasonLabel) => {
+        state.junctionLeftShares[choice.j] = choice.leftShare;
+        state.triedJunctionSplits[choice.j].add(choice.leftShare);
+        touchedJunctions.add(choice.j);
+        const leftName = choice.j === 0 ? vecName : workingParts[choice.j - 1].name;
+        const rightName = choice.j === junctionCount - 1 ? vecName : workingParts[choice.j].name;
+        if (choice.j === 0 || choice.j === junctionCount - 1) {
+          state.excludeVectorPrimerPairs = [];
+        }
+        if (choice.j > 0) state.excludePartPrimerPairs.delete(workingParts[choice.j - 1].name);
+        if (choice.j < junctionCount - 1) state.excludePartPrimerPairs.delete(workingParts[choice.j].name);
+        actionsTaken.push(
+          `Rebalanced junction #${choice.j + 1} (${leftName} → ${rightName}) overlap split to ${choice.leftShare}/${choice.rightShare} bp (${reasonLabel}).`
+        );
+      };
+
+      const resetVectorJunctionSplits = () => {
+        state.junctionLeftShares[0] = state.junctionOverlapLengths[0];
+        state.junctionLeftShares[junctionCount - 1] = 0;
+        state.triedJunctionSplits[0] = new Set([state.junctionLeftShares[0]]);
+        state.triedJunctionSplits[junctionCount - 1] = new Set([state.junctionLeftShares[junctionCount - 1]]);
+      };
+
       for (const d of attempt.verification.diagnostics) {
         if (d.code === 'OVERLAP_TM_LOW') {
           const jIdx = resolveJunctionIndex(d.data?.junction);
           const targets = jIdx >= 0 ? [jIdx] : state.junctionOverlapLengths.map((_, idx) => idx);
           for (const idx of targets) {
             if (state.junctionOverlapLengths[idx] < overlapMax) {
-              state.junctionOverlapLengths[idx] = Math.min(overlapMax, state.junctionOverlapLengths[idx] + 4);
+              setJunctionOverlapLength(idx, Math.min(overlapMax, state.junctionOverlapLengths[idx] + 4));
+              touchedJunctions.add(idx);
               actionsTaken.push(`Extended junction #${idx + 1} overlap arm to ${state.junctionOverlapLengths[idx]} bp.`);
               repaired = true;
+            } else if (seamlessMethods.includes(state.method)) {
+              const splitChoice = findBestJunctionSplit([idx], touchedJunctions, repairLinVecRaw);
+              if (splitChoice && splitChoice.improvement > 0) {
+                applyJunctionSplit(splitChoice, 'raise overlap Tm');
+                repaired = true;
+              } else if ((idx === 0 || idx === junctionCount - 1) && !state.hasExplicitInsertionPosition && state.insertionShift < 120) {
+                state.insertionShift += 12;
+                state.excludeVectorPrimerPairs = [];
+                resetVectorJunctionSplits();
+                touchedJunctions.add(0);
+                touchedJunctions.add(junctionCount - 1);
+                actionsTaken.push(`Shifted seamless insertion junction by +12 bp to raise vector junction overlap Tm.`);
+                repaired = true;
+              }
             }
           }
         } else if (d.code === 'OVERLAP_TM_HIGH') {
@@ -2458,23 +2755,42 @@ class ClosedLoopRefiner {
           const targets = jIdx >= 0 ? [jIdx] : state.junctionOverlapLengths.map((_, idx) => idx);
           for (const idx of targets) {
             if (state.junctionOverlapLengths[idx] > overlapMin) {
-              state.junctionOverlapLengths[idx] = Math.max(overlapMin, state.junctionOverlapLengths[idx] - 4);
+              setJunctionOverlapLength(idx, Math.max(overlapMin, state.junctionOverlapLengths[idx] - 4));
+              touchedJunctions.add(idx);
               actionsTaken.push(`Shortened junction #${idx + 1} overlap arm to ${state.junctionOverlapLengths[idx]} bp.`);
               repaired = true;
+            } else if (seamlessMethods.includes(state.method)) {
+              const splitChoice = findBestJunctionSplit([idx], touchedJunctions, repairLinVecRaw);
+              if (splitChoice && splitChoice.improvement > 0) {
+                applyJunctionSplit(splitChoice, 'lower overlap Tm');
+                repaired = true;
+              }
             }
           }
         } else if (d.code === 'OVERLAP_HAIRPIN_CRITICAL') {
           const jIdx = resolveJunctionIndex(d.data?.junction);
           const targetIdx = jIdx >= 0 ? jIdx : 0;
-          if (targetIdx === 0 || targetIdx === junctionCount - 1) {
-            state.insertionShift += 6;
-            state.excludeVectorPrimerPairs = [];
+          const isVecJunction = targetIdx === 0 || targetIdx === junctionCount - 1;
+          const splitChoice =
+            seamlessMethods.includes(state.method) && (!isVecJunction || state.hasExplicitInsertionPosition)
+              ? findBestJunctionSplit([targetIdx], touchedJunctions, repairLinVecRaw)
+              : null;
+          if (splitChoice && splitChoice.improvement > 0) {
+            applyJunctionSplit(splitChoice, 'break overlap hairpin');
+            repaired = true;
+          } else {
+            if (isVecJunction && !state.hasExplicitInsertionPosition) {
+              state.insertionShift += 6;
+              state.excludeVectorPrimerPairs = [];
+              resetVectorJunctionSplits();
+            }
+            setJunctionOverlapLength(targetIdx, Math.min(overlapMax, state.junctionOverlapLengths[targetIdx] + 4));
+            touchedJunctions.add(targetIdx);
+            actionsTaken.push(
+              `Adjusted junction #${targetIdx + 1} (overlap ${state.junctionOverlapLengths[targetIdx]} bp${isVecJunction && !state.hasExplicitInsertionPosition ? ', vector shift +6 bp' : ''}) to break overlap hairpin.`
+            );
+            repaired = true;
           }
-          state.junctionOverlapLengths[targetIdx] = Math.min(overlapMax, state.junctionOverlapLengths[targetIdx] + 4);
-          actionsTaken.push(
-            `Adjusted junction #${targetIdx + 1} (overlap ${state.junctionOverlapLengths[targetIdx]} bp${targetIdx === 0 || targetIdx === junctionCount - 1 ? ', vector shift +6 bp' : ''}) to break overlap hairpin.`
-          );
-          repaired = true;
         }
       }
 
@@ -2490,6 +2806,7 @@ class ClosedLoopRefiner {
       const primerDiags = attempt.verification.diagnostics.filter(d => primerFailureCodes.has(d.code));
       if (primerDiags.length > 0) {
         let excludedAny = false;
+        const splitRepairedLabels = new Set();
         const tmMismatchDiags = primerDiags.filter(d => d.code === 'TM_MISMATCH_HIGH');
         if (tmMismatchDiags.length > 0) {
           const nextMin = Math.max(15, state.minPrimerLength - 2);
@@ -2526,6 +2843,44 @@ class ClosedLoopRefiner {
             }
           }
         }
+
+        // Seamless junction overlap split rebalancing for ANY failing part (first, internal, last, or vector PCR):
+        // resolves 5'-tail-to-5'-tail hetero-dimers, tail self-dimers, and tail hairpins regardless of part count.
+        if (seamlessMethods.includes(state.method)) {
+          const dimerHairpinCodes = new Set([
+            'HETERODIMER_3P_CRITICAL',
+            'SELFDIMER_CRITICAL',
+            'SELFDIMER_MODERATE',
+            'HAIRPIN_3P_CRITICAL',
+          ]);
+          const handledTargets = new Set();
+          for (const d of primerDiags) {
+            if (!dimerHairpinCodes.has(d.code)) continue;
+            const targetLabel = d.data?.pair || d.data?.reaction || null;
+            if (!targetLabel || handledTargets.has(targetLabel)) continue;
+            handledTargets.add(targetLabel);
+
+            const isVecTarget = targetLabel === vecPcrLabel;
+            const partIdx = isVecTarget ? -1 : workingParts.findIndex(p => p.name === targetLabel);
+            if (!isVecTarget && partIdx < 0) continue;
+
+            const pairObj = isVecTarget
+              ? attempt.vectorPrimers
+              : (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
+            const priorExclusions = isVecTarget
+              ? state.excludeVectorPrimerPairs.length
+              : (state.excludePartPrimerPairs.get(targetLabel) || []).length;
+            const tailDriven = isTailDrivenPrimerIssue(pairObj, d.code);
+            const adjacentJunctions = isVecTarget ? [0, junctionCount - 1] : [partIdx, partIdx + 1];
+            const splitChoice = findBestJunctionSplit(adjacentJunctions, touchedJunctions, repairLinVecRaw);
+            if (splitChoice && splitChoice.improvement > 0 && (tailDriven || priorExclusions >= 1 || splitChoice.score < 5)) {
+              applyJunctionSplit(splitChoice, `resolve ${d.code} on ${targetLabel}`);
+              splitRepairedLabels.add(targetLabel);
+              repaired = true;
+            }
+          }
+        }
+
         const severeVectorTailDimer =
           !repaired &&
           seamlessMethods.includes(state.method) &&
@@ -2542,14 +2897,16 @@ class ClosedLoopRefiner {
           state.insertionShift += 30;
           state.excludeVectorPrimerPairs = [];
           state.excludePartPrimerPairs.clear();
+          resetVectorJunctionSplits();
           actionsTaken.push(
             `Shifted seamless insertion junction by +30 bp (total shift ${state.insertionShift} bp) to avoid palindromic/dimer-prone overlap tail.`
           );
           repaired = true;
         }
-        if (!repaired) {
+        if (!severeVectorTailDimer) {
           for (const d of primerDiags) {
             const targetLabel = d.data?.pair || d.data?.reaction || null;
+            if (!targetLabel || splitRepairedLabels.has(targetLabel)) continue;
             if (targetLabel === vecPcrLabel && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
               const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
               if (d.code === 'SELF_PRIMING_AMPLICON' && !state.hasExplicitInsertionPosition) {
@@ -2564,7 +2921,7 @@ class ClosedLoopRefiner {
                 state.excludeVectorPrimerPairs = [];
                 excludedAny = true;
               }
-            } else if (targetLabel) {
+            } else {
               const matched = (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
               if (matched?.forward?.sequence && matched?.reverse?.sequence) {
                 const pKey = `${matched.forward.sequence}|${matched.reverse.sequence}`;

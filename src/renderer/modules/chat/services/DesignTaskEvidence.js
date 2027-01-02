@@ -103,11 +103,10 @@ class DesignTaskEvidence {
     const checks = verification?.checks;
     const complete =
       verification?.passed === true &&
-      verification.status === 'pass' &&
+      ['pass', 'warn'].includes(verification.status) &&
       !verification.failCount &&
-      !verification.warnCount &&
       !verification.notEvaluatedCount &&
-      !verification.diagnostics?.some?.(d => ['warn', 'fail', 'error'].includes(d?.severity)) &&
+      !verification.diagnostics?.some?.(d => ['fail', 'error'].includes(d?.severity)) &&
       Array.isArray(checks) &&
       checks.length === 6 &&
       checks.some(c => c?.status === 'pass') &&
@@ -117,7 +116,7 @@ class DesignTaskEvidence {
             typeof c?.gate === 'string' &&
             c.gate.startsWith('G' + n + '_') &&
             ((c.status === 'not_applicable' && typeof c.summary === 'string' && c.summary.trim()) ||
-              (c.status === 'pass' && typeof c.metrics === 'object' && Object.keys(c.metrics || {}).length > 0))
+              (['pass', 'warn'].includes(c.status) && typeof c.metrics === 'object' && Object.keys(c.metrics || {}).length > 0))
         )
       );
     const protocolIds = [];

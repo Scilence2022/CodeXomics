@@ -1418,4 +1418,146 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('Case 24 (Internal-part 5-prime tail dimer): rebalances junction overlap split for 3-part In-Fusion + vector PCR to converge with 0 warnings', () => {
+    const forbidden = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
+    const vecSeq =
+      scrubSites(makeDna(600, 501), forbidden) +
+      'GTTTGACAGCTTATCATCGA' + // pBR322 upstream of pos 28
+      'TAAGCTTTAATGCGGTAGTTTATCACA' + // pBR322 starting at pos 28
+      scrubSites(makeDna(900, 502), forbidden);
+    const insPos = 621; // 1-based position right between GTTTGACAGCTTATCATCGA and TAAGCTTTAATGCGGTAGTTTATCACA
+
+    // Craft thrA / dapA / lysC with the exact junction boundary sequences that create a 7-bp
+    // 5'-tail-to-5'-tail hetero-dimer (AGGAGTCTGA vs TTTCAGACAT, ΔG = -6.26 kcal/mol) on internal part dapA
+    // under a rigid 50/50 overlap split.
+    const thrABody = makeCds(120, 503, forbidden);
+    const thrA = thrABody.slice(0, -12) + 'TTAGGAGTCTGA'; // ends in AGGAGTCTGA (stop TGA)
+    const dapABody = makeCds(100, 504, forbidden);
+    const dapA = 'ATGTTCACGGGAAGTATTGTCG' + dapABody.slice(22, -22) + 'TAAGCATGCCGGTTTGCTGTAA';
+    const lysCBody = makeCds(110, 505, forbidden);
+    const lysC = 'ATGTCTGAAATTGTTGTCTCCAA' + lysCBody.slice(23);
+
+    // Confirm the 50/50 tails indeed form a flagged hetero-dimer before refinement
+    const rawTailDimer = PrimerDesigner.calculateDimer(
+      thrA.slice(-10),
+      CloningOperations.reverseComplement(lysC.slice(0, 10)),
+      { naConcentration: 0.05, mgConcentration: 0.002, dntpConcentration: 0.0008, primerConcentration: 5e-7 }
+    );
+    expect(rawTailDimer.flagged).toBe(true);
+
+    const res = ClosedLoopRefiner.runMultiPart({
+      vector: { sequence: vecSeq, topology: 'circular', name: 'SYNPBR322' },
+      parts: [
+        { name: 'thrA', sequence: thrA },
+        { name: 'dapA', sequence: dapA },
+        { name: 'lysC', sequence: lysC },
+      ],
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+      insertionPosition: insPos,
+      overlapLength: 20,
+      maxIterations: 6,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.status).toBe('pass');
+    expect(res.verification.failCount).toBe(0);
+    expect(res.verification.warnCount).toBe(0);
+    expect(res.verification.notEvaluatedCount).toBe(0);
+    expect(res.construct.topology).toBe('circular');
+    expect(res.construct.sequence.length).toBe(vecSeq.length + thrA.length + dapA.length + lysC.length);
+    // Verify the assembled sequence contains the exact seamless thrA -> dapA -> lysC concatenation
+    const doubled = res.construct.sequence + res.construct.sequence;
+    expect(doubled).toContain(thrA + dapA + lysC);
+    expect(res.iterations.some(it => it.actionsTaken.some(a => /Rebalanced junction/i.test(a)))).toBe(true);
+  });
+
+  it('Case 25a (Single-element parts[], circular inverse PCR simulation, and persisted G5 metadata)', async () => {
+    const ExperimentDesignEngine = require('../../src/renderer/modules/cloning/ExperimentDesignEngine');
+    const forbidden = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
+    const vecSeq = scrubSites(makeDna(1600, 601), forbidden);
+    const onePart = [{ name: 'gene_1', sequence: makeCds(70, 610, forbidden) }];
+    const service = new CloningService({}, null);
+
+    // 1. Single-gene array in parts[] routes seamlessly to single-insert cloning everywhere
+    expect(
+      ExperimentDesignEngine.inferExperimentType({
+        vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+        parts: onePart,
+      })
+    ).toBe('cloning');
+    const plan1 = await service.planCloningStrategy({
+      vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+      parts: onePart,
+      vectorPreparation: 'pcr',
+    });
+    expect(plan1.success).toBe(true);
+    const design1 = await service.designAndVerifyCloning({
+      vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+      parts: onePart,
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+    });
+    expect(design1.success).toBe(true);
+    expect(design1.verification.passed).toBe(true);
+    expect(design1.verification.notEvaluatedCount).toBe(0);
+
+    // 2. Re-verifying a saved construct preserves G5 overlap junction metadata
+    const reverified = await service.verifyCloningConstruct({
+      constructId: design1.constructId,
+      method: 'in_fusion',
+      vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+    });
+    expect(reverified.checks.find(c => c.gate === 'G5_overlap_junctions')?.status).toBe('pass');
+
+    // 3. simulate_cloning(operation: 'pcr') with topology: 'linear' preserves circular template for inverse PCR
+    const vecPcrSim = await service.simulateCloning({
+      operation: 'pcr',
+      template: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+      forward: design1.vectorPrimers.forward.sequence,
+      reverse: design1.vectorPrimers.reverse.sequence,
+      topology: 'linear',
+      name: 'vec_inverse_pcr',
+    });
+    expect(vecPcrSim.success).toBe(true);
+    expect(vecPcrSim.length).toBe(vecSeq.length);
+    expect(vecPcrSim.topology).toBe('linear');
+  });
+
+  it('Case 25b (Arbitrary multi-part counts: 5-part and 9-part In-Fusion + vector PCR)', async () => {
+    const forbidden = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
+    const vecSeq = scrubSites(makeDna(1600, 601), forbidden);
+    const makeParts = count =>
+      Array.from({ length: count }, (_, idx) => ({
+        name: `gene_${idx + 1}`,
+        sequence: makeCds(70 + (idx % 3) * 15, 610 + idx, forbidden),
+      }));
+    const service = new CloningService({}, null);
+
+    // 5-part and 9-part assemblies (beyond the legacy 2..8 range) both design, assemble, and verify all CDSs
+    for (const partCount of [5, 9]) {
+      const parts = makeParts(partCount);
+      const multi = await service.designAndVerifyCloning({
+        vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+        parts,
+        method: 'in_fusion',
+        vectorPreparation: 'pcr',
+        overlapLength: 20,
+        maxIterations: 6,
+      });
+      expect(multi.success).toBe(true);
+      expect(multi.partCount).toBe(partCount);
+      expect(multi.verification.passed).toBe(true);
+      expect(multi.verification.failCount).toBe(0);
+      expect(multi.verification.notEvaluatedCount).toBe(0);
+      const g1 = multi.verification.checks.find(c => c.gate === 'G1_structure_and_frame');
+      expect(g1.status).toBe('pass');
+      expect(g1.metrics.frameCheck.cdsCount).toBe(partCount);
+      const g2 = multi.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+      expect(g2.metrics.reactionCount).toBe(partCount + 1);
+      const g5 = multi.verification.checks.find(c => c.gate === 'G5_overlap_junctions');
+      expect(g5.metrics.junctions).toHaveLength(partCount + 1);
+    }
+  }, 30000);
 });

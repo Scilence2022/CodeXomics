@@ -71,6 +71,33 @@ describe('compound request evidence', () => {
     l2.add(workflow, { success: true, result: fullReceipt });
     expect(l2.missing()).toEqual([]);
     expect(l2.done()).toBe(true);
+
+    // A passing 6-gate verification with a non-fatal warning (0 fails, 0 unevaluated, real metrics on every gate)
+    // still supplies verified evidence and vector PCR evidence instead of triggering a false incomplete-task block.
+    const warnReceipt = {
+      ...fullReceipt,
+      status: 'warn',
+      verification: {
+        passed: true,
+        status: 'warn',
+        failCount: 0,
+        warnCount: 1,
+        notEvaluatedCount: 0,
+        diagnostics: [{ code: 'HETERODIMER_3P_CRITICAL', severity: 'warn', message: 'mild internal dimer' }],
+        checks: [
+          { gate: 'G1_structure_and_frame', status: 'pass', metrics: { length: 9053 } },
+          { gate: 'G2_pcr_specificity', status: 'pass', metrics: { reactionCount: 4 } },
+          { gate: 'G3_primer_thermodynamics', status: 'warn', metrics: { pairCount: 4 } },
+          { gate: 'G4_digest_ligation_fidelity', status: 'not_applicable', summary: 'Outside this check’s scope.' },
+          { gate: 'G5_overlap_junctions', status: 'pass', metrics: { junctions: [{ tm: 55 }] } },
+          { gate: 'G6_diagnostic_gel', status: 'pass', metrics: { score: 122 } },
+        ],
+      },
+    };
+    const l3 = ledger(original);
+    l3.add(workflow, { success: true, result: warnReceipt });
+    expect(l3.missing()).toEqual([]);
+    expect(l3.done()).toBe(true);
   });
 
   it('stops before calling a provider when a referenced protocol is requested without any attached reference, and completes when PCR vector preparation + protocol are verified', async () => {

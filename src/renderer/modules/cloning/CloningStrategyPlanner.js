@@ -645,6 +645,17 @@ class CloningStrategyPlanner {
           : null;
       const exceedsPartCount = Number.isFinite(maxPartCount) && effectivePartCount > maxPartCount;
       const score = 92 - shortInsertPenalty - (exceedsMaxBp ? 12 : 0) - (exceedsPartCount ? 20 : 0);
+      const limitWarnings = [];
+      if (exceedsMaxBp) {
+        limitWarnings.push(
+          `Estimated construct (${estConstructBp} bp) exceeds ${asmProto?.name || methodLabel} recommended limit (${protoConstraints.assembly.maxConstructBp} bp).`
+        );
+      }
+      if (exceedsPartCount) {
+        limitWarnings.push(
+          `Part count (${effectivePartCount}) exceeds ${asmProto?.name || methodLabel} recommended maximum (${maxPartCount} insert parts).`
+        );
+      }
       strategies.push({
         method,
         compatibleSeamlessMethods: [...this.SEAMLESS_METHODS],
@@ -657,11 +668,7 @@ class CloningStrategyPlanner {
         directional: true,
         scarless: true,
         requiresDomestication: false,
-        ...(exceedsMaxBp
-          ? {
-              protocolLimitWarning: `Estimated construct (${estConstructBp} bp) exceeds ${asmProto?.name || methodLabel} recommended limit (${protoConstraints.assembly.maxConstructBp} bp).`,
-            }
-          : {}),
+        ...(limitWarnings.length ? { protocolLimitWarning: limitWarnings.join(' ') } : {}),
         rationale:
           `Scarless directional ${methodLabel} seamless assembly at vector position ${anchorPos} (${recOverlap} bp overlaps` +
           (isMultiPart ? `, ${effectivePartCount} parts` : '') +
@@ -686,7 +693,7 @@ class CloningStrategyPlanner {
         );
         if (!feasible && insertCuts.length > 3 && !isPreferredEnzyme) continue;
         const geom = Cloning.resolveTypeIIsGeometry(item.name, db);
-        const overhangs = Cloning.getHighFidelityOverhangs(geom.overhangLen, 2);
+        const overhangs = Cloning.getHighFidelityOverhangs(geom.overhangLen, effectivePartCount + 1);
         let score = 88;
         if (vecCuts === 2) score += 6; // ready-made Golden Gate acceptor
         else if (vecCuts > 2) score -= 25;

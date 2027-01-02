@@ -71,7 +71,7 @@ parameters:
       description: 'Direct insert DNA sequence.'
     parts:
       type: array
-      description: 'Ordered array of 2..8 part SequenceRefs for multi-part assembly.'
+      description: 'Ordered array of 1+ part SequenceRefs (2+ for multi-part assembly; a 1-element array routes to single-insert cloning).'
     method:
       type: string
       enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'gateway_bp', 'gateway_lr', 'mutagenesis', 'oligo_annealing', 'pcr']

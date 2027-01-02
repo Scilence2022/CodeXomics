@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T12:48:41.298Z",
-  "registryHash": "26f9ab7fd6e823f8d4347e9284a2871b6a582ed280b7e9d6f57fb648b1899ab8",
+  "generatedAt": "2027-01-02T13:48:04.478Z",
+  "registryHash": "62d69d8f21331eccbe91cfc68fa752fcf6cfcd80ad2a5beef06f94bb621ac25d",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4470,7 +4470,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector."
+            "description": "Optional array of 1+ ordered insert SequenceRefs (2+ for multi-part Golden Gate or seamless assembly into vector; 1-element array routes to single-insert cloning)."
           },
           "mutationSpec": {
             "type": "object",
@@ -5678,7 +5678,7 @@
                 }
               ]
             },
-            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"lysC\" }])."
+            "description": "Optional array of 1+ ordered insert SequenceRefs for single- or multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"dapA\" }, { filePath, geneName: \"lysC\" }])."
           },
           "vectorPreparation": {
             "type": "string",
@@ -5866,7 +5866,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "Ordered array of 2..8 part SequenceRefs for multi-part assembly."
+            "description": "Ordered array of 1+ part SequenceRefs (2+ for multi-part assembly; a 1-element array routes to single-insert cloning)."
           },
           "method": {
             "type": "string",
@@ -39860,7 +39860,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part Golden Gate or NEBuilder/Gibson assembly into vector."
+            "description": "Optional array of 1+ ordered insert SequenceRefs (2+ for multi-part Golden Gate or seamless assembly into vector; 1-element array routes to single-insert cloning)."
           },
           "mutationSpec": {
             "type": "object",
@@ -41068,7 +41068,7 @@
                 }
               ]
             },
-            "description": "Optional array of 2..8 ordered insert SequenceRefs for multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"lysC\" }])."
+            "description": "Optional array of 1+ ordered insert SequenceRefs for single- or multi-part assembly planning (e.g., [{ filePath, geneName: \"thrA\" }, { filePath, geneName: \"dapA\" }, { filePath, geneName: \"lysC\" }])."
           },
           "vectorPreparation": {
             "type": "string",
@@ -41256,7 +41256,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "Ordered array of 2..8 part SequenceRefs for multi-part assembly."
+            "description": "Ordered array of 1+ part SequenceRefs (2+ for multi-part assembly; a 1-element array routes to single-insert cloning)."
           },
           "method": {
             "type": "string",

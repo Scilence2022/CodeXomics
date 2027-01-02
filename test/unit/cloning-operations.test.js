@@ -513,3 +513,79 @@ describe('GenBank export', () => {
     expect(product.thermodynamics.tmDifference).toBe(Number(Math.abs(expectedFTm - expectedRTm).toFixed(2)));
   });
 });
+
+describe('arbitrary part-count assembly scaling', () => {
+  it('generates unique non-palindromic RC-disjoint Golden Gate overhangs beyond the curated 20/12 pools', () => {
+    for (const [len, count] of [
+      [4, 26],
+      [3, 18],
+    ]) {
+      const overhangs = CloningOperations.getHighFidelityOverhangs(len, count);
+      expect(overhangs).toHaveLength(count);
+      const seen = new Set();
+      for (const oh of overhangs) {
+        expect(oh).toHaveLength(len);
+        const rc = CloningOperations.reverseComplement(oh);
+        expect(oh).not.toBe(rc); // non-palindromic
+        expect(seen.has(oh)).toBe(false);
+        expect(seen.has(rc)).toBe(false);
+        seen.add(oh);
+        seen.add(rc);
+      }
+    }
+    expect(() => CloningOperations.getHighFidelityOverhangs(4, 121)).toThrow(/Cannot generate/);
+    expect(() => CloningOperations.getHighFidelityOverhangs(3, 33)).toThrow(/Cannot generate/);
+  });
+
+  it('auto-orders and circularly assembles 12 unordered fragments in overlapAssembly', () => {
+    const count = 12;
+    const overlap = 24;
+    const cores = Array.from({ length: count }, (_, i) => random(120, 700 + i));
+    const orderedPieces = cores.map((core, i) => ({
+      name: `frag_${i + 1}`,
+      sequence: core + cores[(i + 1) % count].slice(0, overlap),
+    }));
+    // Deterministic permutation keeping frag_1 first and shuffling fragments 2..12
+    const shuffled = [
+      orderedPieces[0],
+      orderedPieces[7],
+      orderedPieces[3],
+      orderedPieces[10],
+      orderedPieces[1],
+      orderedPieces[5],
+      orderedPieces[11],
+      orderedPieces[2],
+      orderedPieces[8],
+      orderedPieces[4],
+      orderedPieces[9],
+      orderedPieces[6],
+    ];
+    const assembled = CloningOperations.overlapAssembly(shuffled, { minOverlap: 20, topology: 'circular' });
+    expect(assembled.topology).toBe('circular');
+    expect(assembled.reordered).toBe(true);
+    expect(assembled.junctions).toHaveLength(count);
+    expect(assembled.sequence).toBe(cores.join(''));
+  });
+
+  it('assembles a 22-part Golden Gate circular construct cleanly using extended overhangs', () => {
+    const count = 22; // 21 inserts + 1 backbone (> curated 20-overhang pool)
+    const overhangs = CloningOperations.getHighFidelityOverhangs(4, count);
+    const scrubBsaI = seq => seq.replace(/GGTCTC|GAGACC/g, 'GATCTC');
+    const cores = Array.from({ length: count }, (_, i) => scrubBsaI(random(90, 800 + i)));
+    const parts = cores.map((core, i) => {
+      const leftOh = overhangs[i];
+      const rightOh = overhangs[(i + 1) % count];
+      return {
+        name: `gg_part_${i + 1}`,
+        sequence: 'GCATGGTCTCA' + leftOh + core + rightOh + 'TGAGACCATGC',
+        topology: 'linear',
+      };
+    });
+    const product = CloningOperations.goldenGate({ enzyme: 'BsaI', topology: 'circular', parts });
+    expect(product.topology).toBe('circular');
+    expect(product.overhangs).toHaveLength(count);
+    expect(product.duplicateOverhangs).toEqual([]);
+    expect(product.palindromicOverhangs).toEqual([]);
+    expect(product.sequence).toBe(cores.map((c, i) => overhangs[i] + c).join(''));
+  });
+});
