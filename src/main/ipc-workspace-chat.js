@@ -1165,10 +1165,12 @@ function registerWorkspaceChatIpcHandlers({
     }
   });
 
-  // Adopt a genome tab opened explicitly by this turn (e.g. via manage_project
-  // open_file) so a turn that began on a document tab can immediately operate
-  // on the genomes it just opened, while still pinning each tab's first loadId.
-  ipcMain.handle('workspace-chat:adopt-turn-target', async (event, { turnId, windowId } = {}) => {
+  // Adopt a genome tab or readable document tab opened explicitly by this turn
+  // (e.g. via manage_project open_file, open_construct_in_tab, export_cloning_protocol,
+  // view_markdown_file, or run_experiment_design_workflow) so the turn can
+  // immediately operate on the artifacts it just opened while keeping each tab's
+  // first loadId and workspace boundary pinned.
+  ipcMain.handle('workspace-chat:adopt-turn-target', async (event, { turnId, windowId, documentId } = {}) => {
     const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     if (!workspace) {
       return { success: false, error: 'Workspace ChatBox is unavailable.' };
@@ -1177,29 +1179,54 @@ function registerWorkspaceChatIpcHandlers({
     if (!turn || !turnId || turn.id !== turnId) {
       return { success: false, error: 'Workspace Chat turn expired. Submit the request again.' };
     }
-    if (typeof windowId !== 'string' || !windowId.trim() || !windowRegistry.has(windowId)) {
-      return { success: false, error: 'Genome tab is unavailable.' };
+    const cleanWindowId = typeof windowId === 'string' && windowId.trim() ? windowId.trim() : null;
+    const cleanDocumentId = typeof documentId === 'string' && documentId.trim() ? documentId.trim() : null;
+    if (!cleanWindowId && !cleanDocumentId) {
+      return { success: false, error: 'Target tab is unavailable.' };
     }
-    const entry = windowRegistry.get(windowId);
-    const win = entry?.window || entry;
-    if (!win || typeof win.isDestroyed !== 'function' || win.isDestroyed()) {
-      return { success: false, error: 'Genome tab is no longer open.' };
-    }
-    const targetWorkspace = workspaceHostManager.getWorkspaceForWindowId?.(windowId) || null;
-    if (turn.scopeMode !== 'all' && targetWorkspace && targetWorkspace !== workspace) {
-      return { success: false, error: 'Genome tab belongs to another workspace.' };
-    }
-    if (!turn.targets.has(windowId)) {
-      if (toolGateway?.addWorkspaceTurnTargets?.(event.sender, turn.id, [windowId]) === false) {
-        return { success: false, error: 'A CLI operation is changing this genome. Try again when it finishes.' };
+
+    if (cleanWindowId) {
+      if (!windowRegistry.has(cleanWindowId)) {
+        return { success: false, error: 'Genome tab is unavailable.' };
       }
-      turn.targets.add(windowId);
-      const initialLoadId = entry.loadId || null;
-      turn.loads.set(windowId, initialLoadId);
-      if (!initialLoadId) {
-        turn.pendingLoads.add(windowId);
+      const entry = windowRegistry.get(cleanWindowId);
+      const win = entry?.window || entry;
+      if (!win || typeof win.isDestroyed !== 'function' || win.isDestroyed()) {
+        return { success: false, error: 'Genome tab is no longer open.' };
+      }
+      const targetWorkspace = workspaceHostManager.getWorkspaceForWindowId?.(cleanWindowId) || null;
+      if (turn.scopeMode !== 'all' && targetWorkspace && targetWorkspace !== workspace) {
+        return { success: false, error: 'Genome tab belongs to another workspace.' };
+      }
+      if (!turn.targets.has(cleanWindowId)) {
+        if (toolGateway?.addWorkspaceTurnTargets?.(event.sender, turn.id, [cleanWindowId]) === false) {
+          return { success: false, error: 'A CLI operation is changing this genome. Try again when it finishes.' };
+        }
+        turn.targets.add(cleanWindowId);
+        const initialLoadId = entry.loadId || null;
+        turn.loads.set(cleanWindowId, initialLoadId);
+        if (!initialLoadId) {
+          turn.pendingLoads.add(cleanWindowId);
+        }
       }
     }
+
+    if (cleanDocumentId) {
+      const doc = [...(workspace.documents?.values?.() || [])].find(
+        candidate => !candidate.isDestroyed?.() && candidate.contextId === cleanDocumentId
+      );
+      if (!doc) {
+        return { success: false, error: 'Document tab is unavailable or belongs to another workspace.' };
+      }
+      if (getWorkspaceDocumentMetadata(doc).metadataOnly) {
+        return { success: false, error: INTERNAL_DOCUMENT_ERROR };
+      }
+      turn.documentTargets.add(doc.contextId);
+      if (turn.documentHandles instanceof Map) {
+        turn.documentHandles.set(doc.contextId, doc);
+      }
+    }
+
     const state = buildWorkspaceState(event);
     const targetIds = [...new Set([...turn.documentTargets, ...turn.targets])];
     return {

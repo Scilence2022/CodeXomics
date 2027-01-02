@@ -702,4 +702,198 @@ describe('in-turn load_genome_file anchor refresh, create_genome_tab adoption, a
     expect(drifted.success).toBe(false);
     expect(drifted.error).toContain('Genome changed during this turn');
   });
+
+  it('adopts a newly opened readable markdown report tab into turn document scope while rejecting metadata-only and cross-workspace documents', async () => {
+    const handlers = new Map();
+    const chatView = fakeWindow({ title: 'Workspace Chat' });
+    const projectDoc = fakeProjectDocument('doc-project-1');
+    const reportDoc = {
+      id: 'doc-report-1',
+      contextId: 'document-report-1',
+      kind: 'markdown',
+      title: 'pBR322-thrA-lysC 实验设计报告',
+      isDestroyed: () => false,
+      isVisible: () => true,
+      webContents: { isDestroyed: () => false, getTitle: () => 'Report', getURL: () => '' },
+    };
+    const otherReportDoc = {
+      id: 'doc-other-1',
+      contextId: 'document-other-1',
+      kind: 'markdown',
+      title: 'Other Workspace Report',
+      isDestroyed: () => false,
+      isVisible: () => true,
+      webContents: { isDestroyed: () => false, getTitle: () => 'Other Report', getURL: () => '' },
+    };
+    const host = {
+      workspaceId: 'workspace_host_doc_1',
+      chatView,
+      viewIds: [],
+      documents: new Map([[projectDoc.id, projectDoc]]),
+      activeViewId: null,
+      activeDocumentId: projectDoc.id,
+      stripOrder: [projectDoc.id],
+      agentReady: true,
+    };
+    const otherHost = {
+      workspaceId: 'workspace_host_doc_2',
+      chatView: fakeWindow({ title: 'Other Chat' }),
+      viewIds: [],
+      documents: new Map([[otherReportDoc.id, otherReportDoc]]),
+      activeViewId: null,
+      activeDocumentId: otherReportDoc.id,
+      stripOrder: [otherReportDoc.id],
+      agentReady: true,
+    };
+    const registry = new Map();
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+    const workspaces = new Map([
+      [host.workspaceId, host],
+      [otherHost.workspaceId, otherHost],
+    ]);
+
+    vi.spyOn(workspaceHostManager, 'workspaces', 'get').mockReturnValue(workspaces);
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender =>
+      sender === chatView.webContents ? host : null
+    );
+    vi.spyOn(workspaceHostManager, 'getWorkspaceChatState').mockReturnValue({
+      workspaceId: host.workspaceId,
+      chatVisible: true,
+      chatDetached: false,
+      chatWidth: 420,
+    });
+    vi.spyOn(workspaceHostManager, 'getStripOrder').mockImplementation(ws => ws.stripOrder || []);
+
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      windowRegistry: registry,
+      toolGateway: gateway,
+      sessionStore: {},
+    });
+
+    const begin = await handlers.get('workspace-chat:begin-turn')(
+      { sender: chatView.webContents },
+      { mode: 'active', windowIds: [] }
+    );
+    expect(begin.targetIds).toEqual(['doc-project-1']);
+
+    // Simulate report tab opened during the turn in the same workspace
+    host.documents.set(reportDoc.id, reportDoc);
+    host.stripOrder.push(reportDoc.id);
+    host.activeDocumentId = reportDoc.id;
+
+    // Cross-workspace document adoption is rejected
+    const crossDoc = await handlers.get('workspace-chat:adopt-turn-target')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, documentId: 'document-other-1' }
+    );
+    expect(crossDoc).toMatchObject({ success: false });
+
+    // Internal metadata-only document adoption is rejected
+    const internalDoc = await handlers.get('workspace-chat:adopt-turn-target')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, documentId: 'doc-project-1' }
+    );
+    expect(internalDoc).toMatchObject({ success: false });
+
+    // Readable markdown report tab in the same workspace is adopted into documentTargets
+    const adopted = await handlers.get('workspace-chat:adopt-turn-target')(
+      { sender: chatView.webContents },
+      { turnId: begin.turnId, documentId: 'document-report-1' }
+    );
+    expect(adopted).toMatchObject({
+      success: true,
+      adopted: true,
+      turnId: begin.turnId,
+    });
+    expect(adopted.targetIds).toContain('document-report-1');
+  });
+
+  it('adopts construct/source genome tabs and report document tab opened by run_experiment_design_workflow', async () => {
+    const adoptedGenomes = [];
+    const adoptedDocs = [];
+    const harness = createAgentLoopHarness({ advertisedTools: ['run_experiment_design_workflow'] });
+    const chat = harness.chatManager;
+    chat.app.__isWorkspaceChat = true;
+    chat.adoptOpenedTurnGenomeTab = vi.fn(async winId => {
+      adoptedGenomes.push(winId);
+      return { adopted: true, activeGenomeWindowIds: adoptedGenomes, newlyAvailableTools: [] };
+    });
+    chat.adoptOpenedTurnDocumentTab = vi.fn(async docId => {
+      adoptedDocs.push(docId);
+      return { adopted: true, targetIds: [...adoptedGenomes, ...adoptedDocs] };
+    });
+    chat.executeToolViaWorkspaceGateway = vi.fn(async () => ({
+      success: true,
+      executedVia: 'ChatManager',
+      result: {
+        success: true,
+        constructId: 'cst_wf_1',
+        deliverables: {
+          constructTab: {
+            success: true,
+            windowId: 'win_construct_3',
+            openedSourceTabs: [
+              { target: 'active_tab', genomeName: 'ECOLI.gbk' },
+              { target: 'new_tab', windowId: 'win_vector_2', genomeName: 'PBR322.gb' },
+            ],
+          },
+          report: {
+            success: true,
+            openedInTab: true,
+            contextId: 'document-report-99',
+          },
+        },
+      },
+    }));
+
+    const execSvc = new ToolExecutionService(chat.app, chat);
+    const res = await execSvc.execute('run_experiment_design_workflow', { experimentType: 'multi_part_cloning' });
+    expect(res.success).toBe(true);
+    expect(adoptedGenomes).toEqual(['win_construct_3', 'win_vector_2']);
+    expect(adoptedDocs).toEqual(['document-report-99']);
+  });
+
+  it('omits duplicate scope.windows from list_genome_tabs and truncates long repair diagnostics cleanly', async () => {
+    const ChatWindowCommands = require('../../src/renderer/modules/chat/services/ChatWindowCommands.js');
+    const tabs = [
+      { windowId: 'win_1', genomeName: 'ECOLI.gbk', status: 'genome-loaded' },
+      { windowId: 'win_2', genomeName: 'PBR322.gb', status: 'genome-loaded' },
+    ];
+    vi.stubGlobal('ipcRenderer', {
+      invoke: vi.fn(async () => ({
+        success: true,
+        windows: tabs,
+        activeWindowId: 'win_2',
+        workspaceId: 'ws_1',
+      })),
+    });
+    const chat = {
+      app: { windowId: 'win_1' },
+      isWorkspaceChatMode: () => true,
+      getWorkspaceScope: () => ({ mode: 'all', windowIds: ['win_1', 'win_2'], activeWindowId: 'win_2', windows: tabs }),
+    };
+    const listed = await ChatWindowCommands.listGenomeTabs(chat, {});
+    expect(listed.success).toBe(true);
+    expect(listed.tabs).toEqual(tabs);
+    expect(listed.scope).toEqual({ mode: 'all', windowIds: ['win_1', 'win_2'], activeWindowId: 'win_2' });
+    expect(listed.scope.windows).toBeUndefined();
+
+    const longFields = Array.from({ length: 80 }, (_, i) => `fieldName_${i}`).join(', ');
+    const repair = TurnRecovery.buildToolProtocolRecoveryMessage(
+      'malformed or unsupported tool call',
+      [],
+      {
+        nativeToolsAvailable: true,
+        invalidToolCalls: [
+          {
+            tool_name: 'run_experiment_design_workflow',
+            reason: `Tool arguments failed schema validation: $.foo is not allowed. Accepted fields: ${longFields}`,
+          },
+        ],
+      }
+    );
+    expect(repair).toContain('$.foo is not allowed');
+    expect(repair).toMatch(/fieldName_\d+\.\.\.\n/);
+  });
 });

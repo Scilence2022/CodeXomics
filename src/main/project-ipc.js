@@ -1859,6 +1859,10 @@ function registerProjectIpcHandlers(deps) {
       json: ['json'],
       xml: ['xml'],
       html: ['html', 'htm'],
+      image: ['png', 'jpg', 'jpeg', 'tif', 'tiff', 'bmp', 'webp', 'svg'],
+      trace: ['ab1', 'scf', 'seq'],
+      snapgene: ['dna'],
+      spreadsheet: ['xlsx', 'xls', 'ods'],
     };
 
     for (const [type, extensions] of Object.entries(typeMap)) {

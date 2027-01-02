@@ -241,13 +241,21 @@ class ChatWindowCommands {
         try {
           const state = await ipc.invoke('workspace-chat:get-state');
           if (state && state.success !== false && Array.isArray(state.windows)) {
+            const rawScope = chat.getWorkspaceScope?.() || null;
+            const compactScope = rawScope
+              ? {
+                  mode: rawScope.mode,
+                  windowIds: rawScope.windowIds,
+                  activeWindowId: rawScope.activeWindowId,
+                }
+              : null;
             return {
               success: true,
               tabCount: state.windows.length,
               tabs: state.windows,
               activeWindowId: state.activeWindowId || null,
               workspaceId: state.workspaceId || null,
-              scope: chat.getWorkspaceScope?.() || null,
+              scope: compactScope,
             };
           }
         } catch (stateError) {

@@ -450,3 +450,313 @@ describe('open-markdown-viewer IPC workspace tab integration and safe local imag
     expect(htmlSource).toContain('exportHtmlReport');
   });
 });
+
+describe('cloning conversation regression fixes (payload budget, Tm/Ta parity, oligo dedupe, schema)', () => {
+  const ChatManager = require('../../src/renderer/modules/ChatManager.js');
+  const PrimerDesigner = require('../../src/renderer/modules/PrimerDesigner.js');
+  const CloningVerificationEngine = require('../../src/renderer/modules/cloning/CloningVerificationEngine.js');
+  const ClosedLoopRefiner = require('../../src/renderer/modules/cloning/ClosedLoopRefiner.js');
+  const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
+  const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+  const { ProtocolRegistryService } = require('../../src/main/protocol-registry-service.js');
+
+  it('compacts multi-part run_experiment_design_workflow and get_cloning_construct payloads under 10KB without omission', () => {
+    const cm = Object.create(ChatManager.prototype);
+    const bigWorkflowResult = {
+      success: true,
+      executedVia: 'ChatManager',
+      _meta: { windowId: 'win_1', genomeName: null },
+      result: {
+        success: true,
+        missingDeliveries: [],
+        workflowId: 'wf_design_1',
+        experimentType: 'multi_part_cloning',
+        status: 'pass',
+        constructId: 'cst_demo_multipart',
+        constructName: 'pBR322-thrA-lysC_InFusion',
+        constructLength: 8174,
+        constructTopology: 'circular',
+        method: 'in_fusion',
+        recommendedTaC: 63,
+        vectorPreparation: 'pcr',
+        vectorPrimers: {
+          forward: { sequence: 'TAAGCTTTAATGCGGTAGTTTATCACA', annealingSequence: 'TAAGCTTTAATGCGGTAGTTTATCACA', length: 27, tm: 62.45, gcContent: 33.33 },
+          reverse: { sequence: 'TCGATGATAAGCTGTCAAACATGAG', annealingSequence: 'TCGATGATAAGCTGTCAAACATGAG', length: 25, tm: 62.63, gcContent: 40 },
+          tmDifference: 0.18,
+          recommendedTa: 65.5,
+        },
+        vectorPcr: {
+          length: 4361,
+          ampliconCount: 1,
+          offTargetAmplicons: [],
+          thermodynamics: {
+            recommendedTa: 65.5,
+            tmDifference: 0.18,
+            forwardHairpin: { dotBracket: '.'.repeat(1200) },
+            heteroDimer: { alignment: ['A'.repeat(800), '|'.repeat(800), 'T'.repeat(800)] },
+          },
+        },
+        verification: {
+          status: 'pass',
+          passed: true,
+          passCount: 5,
+          warnCount: 0,
+          failCount: 0,
+          checks: Array.from({ length: 6 }, (_, i) => ({
+            gate: `G${i + 1}_gate`,
+            name: `Gate ${i + 1}`,
+            status: 'pass',
+            summary: `Gate ${i + 1} passed cleanly`,
+            metrics: { huge: 'x'.repeat(1800) },
+          })),
+          recommendedDiagnosticDigest: { enzymes: ['SalI'], gelPercentage: 0.8, constructBandsBp: [6563, 1611] },
+        },
+        diagnosticDigest: { enzymes: ['SalI'], gelPercentage: 0.8, constructBandsBp: [6563, 1611] },
+        primers: [
+          {
+            part: 'thrA',
+            method: 'in_fusion',
+            forward: { sequence: 'GTTTGACAGCTTATCATCGAATGCGAGTGTTGAAGTTCGG', fivePrimeTail: 'GTTTGACAGCTTATCATCGA', length: 40, tm: 62.57, gcContent: 50, hairpin: { dotBracket: '.'.repeat(600) }, selfDimer: { alignment: ['A'.repeat(600)] } },
+            reverse: { sequence: 'TTTCAGACATTCAGACTCCTAACTTCCATGAGAG', fivePrimeTail: 'TTTCAGACAT', length: 34, tm: 62.38, gcContent: 45.83, hairpin: { dotBracket: '.'.repeat(600) }, selfDimer: { alignment: ['A'.repeat(600)] } },
+            tmDifference: 0.19,
+            recommendedTa: 65.4,
+            expectedAmpliconLength: 2493,
+            heteroDimer: { deltaG: -4.88, involves3Prime: true, flagged: false, alignment: ['A'.repeat(600)] },
+          },
+          {
+            part: 'lysC',
+            method: 'in_fusion',
+            forward: { sequence: 'AGGAGTCTGAATGTCTGAAATTGTTGTCTCCAA', fivePrimeTail: 'AGGAGTCTGA', length: 33, tm: 60.05, gcContent: 34.78, hairpin: { dotBracket: '.'.repeat(600) }, selfDimer: { alignment: ['A'.repeat(600)] } },
+            reverse: { sequence: 'AACTACCGCATTAAAGCTTATTACTCAAACAAATTACTATGCAGTTTT', fivePrimeTail: 'AACTACCGCATTAAAGCTTA', length: 48, tm: 60.0, gcContent: 25, hairpin: { dotBracket: '.'.repeat(600) }, selfDimer: { alignment: ['A'.repeat(600)] } },
+            tmDifference: 0.05,
+            recommendedTa: 63.0,
+            expectedAmpliconLength: 1380,
+            heteroDimer: { deltaG: -3.7, involves3Prime: false, flagged: false, alignment: ['A'.repeat(600)] },
+          },
+        ],
+        verificationPrimers: {
+          colonyPcrPairs: [
+            { label: 'Junction Colony PCR', forward: { sequence: 'CACATTTCCCCGAAAAGTGC', tm: 60.18 }, reverse: { sequence: 'GATGCTATCCGGGCACTG', tm: 60.12 }, expectedConstructBandBp: 484, expectedEmptyVectorBandBp: 0 },
+          ],
+          sangerPrimers: Array.from({ length: 9 }, (_, i) => ({ name: `Seq_${i + 1}`, sequence: 'CACATTTCCCCGAAAAGTGC', tm: 60.1, position: 4200 + i * 500, strand: '+' })),
+        },
+        stages: Array.from({ length: 7 }, (_, i) => ({ stage: `stage_${i + 1}`, status: 'completed', durationMs: 100, summary: `Stage ${i + 1} done` })),
+        deliverables: {
+          constructTab: {
+            success: true,
+            constructId: 'cst_demo_multipart',
+            windowId: 'win_3',
+            chromosome: 'pBR322-thrA-lysC',
+            savedPrimerCount: 6,
+            savedPrimers: Array.from({ length: 6 }, (_, i) => ({ name: `P_${i}`, role: 'forward', success: true, windowId: 'win_3', chromosome: 'pBR322-thrA-lysC' })),
+          },
+          savedPrimers: Array.from({ length: 6 }, (_, i) => ({ name: `P_${i}`, role: 'forward', success: true, windowId: 'win_3', chromosome: 'pBR322-thrA-lysC' })),
+          report: {
+            success: true,
+            constructId: 'cst_demo_multipart',
+            openedInTab: true,
+            contextId: 'document-report-1',
+            reportFilePath: '/tmp/reports/pBR322_report.md',
+            oligoCount: 16,
+            recommendedTaC: 63,
+          },
+        },
+      },
+    };
+    const sanitizedWf = cm.sanitizeResultForLLM(bigWorkflowResult, 'run_experiment_design_workflow');
+    const wfBytes = new TextEncoder().encode(JSON.stringify(sanitizedWf)).length;
+    expect(wfBytes).toBeLessThan(9000);
+    expect(sanitizedWf.result.constructId).toBe('cst_demo_multipart');
+    expect(sanitizedWf.result.deliverables.report.contextId).toBe('document-report-1');
+    expect(sanitizedWf.result.deliverables.constructTab.savedPrimers).toBeUndefined();
+    expect(sanitizedWf.result.primers).toHaveLength(2);
+
+    const bigConstructResult = {
+      success: true,
+      executedVia: 'ChatManager',
+      _meta: { windowId: 'win_1', genomeName: 'ECOLI.gbk' },
+      result: {
+        success: true,
+        constructId: 'cst_demo_multipart',
+        name: 'pBR322-thrA-lysC_InFusion',
+        length: 8174,
+        topology: 'circular',
+        features: Array.from({ length: 55 }, (_, i) => ({
+          type: i < 2 ? 'CDS' : 'misc_binding',
+          name: i === 0 ? 'thrA' : i === 1 ? 'lysC' : `bind_${i}`,
+          start: i * 100 + 1,
+          end: i * 100 + 50,
+          strand: 1,
+          qualifiers: { note: 'echinomycin binding site annotation detail '.repeat(4) },
+        })),
+        primers: Array.from({ length: 6 }, (_, i) => ({ name: `P_${i}`, role: 'forward', sequence: 'GTTTGACAGCTTATCATCGAATGCGAGTGTTGAAGTTCGG', tm: 62.5 })),
+        verificationReport: {
+          status: 'pass',
+          checks: Array.from({ length: 6 }, (_, i) => ({ gate: `G${i + 1}`, name: `Gate ${i + 1}`, status: 'pass', summary: 'ok', metrics: { blob: 'y'.repeat(2000) } })),
+        },
+      },
+    };
+    const sanitizedCst = cm.sanitizeResultForLLM(bigConstructResult, 'get_cloning_construct');
+    const cstBytes = new TextEncoder().encode(JSON.stringify(sanitizedCst)).length;
+    expect(cstBytes).toBeLessThan(9000);
+    expect(sanitizedCst.result.constructId).toBe('cst_demo_multipart');
+    expect(sanitizedCst.result.features.totalCount).toBe(55);
+    expect(sanitizedCst.result.features.keyFeatures.some(f => f.name === 'thrA')).toBe(true);
+  });
+
+  it('bounds read_document text as a contiguous prefix and updates truncated/returnedChars/offset accurately', () => {
+    const cm = Object.create(ChatManager.prototype);
+    const fullText = Array.from({ length: 200 }, (_, i) => `Line ${String(i + 1).padStart(3, '0')}: Experimental report content section.\n`).join('');
+    const sanitized = cm.sanitizeResultForLLM(
+      {
+        success: true,
+        source: 'file',
+        format: 'markdown',
+        title: 'report.md',
+        totalChars: fullText.length,
+        offset: 0,
+        returnedChars: fullText.length,
+        truncated: false,
+        text: fullText,
+      },
+      'read_document'
+    );
+    expect(new TextEncoder().encode(JSON.stringify(sanitized)).length).toBeLessThan(9500);
+    expect(sanitized.truncated).toBe(true);
+    expect(sanitized.returnedChars).toBe(sanitized.text.length);
+    expect(fullText.startsWith(sanitized.text)).toBe(true);
+    expect(sanitized.text).not.toContain('...[truncated');
+    expect(sanitized.note).toContain(`offset=${sanitized.returnedChars}`);
+  });
+
+  it('passes tmConditions into G3 assessPrimerQuality so G3 Tms match primer designer under Q5 salt conditions', () => {
+    const q5Conditions = { naConcentration: 0.05, mgConcentration: 0.002, dntpConcentration: 0.0008, primerConcentration: 5e-7 };
+    const fwdSeq = 'GTTTGACAGCTTATCATCGAATGCGAGTGTTGAAGTTCGG';
+    const revSeq = 'TTTCAGACATTCAGACTCCTAACTTCCATGAGAG';
+    const expectedFwdTm = PrimerDesigner.assessPrimerQuality(fwdSeq, { conditions: q5Conditions, fivePrimeTail: 'GTTTGACAGCTTATCATCGA' }).tm;
+    const expectedRevTm = PrimerDesigner.assessPrimerQuality(revSeq, { conditions: q5Conditions, fivePrimeTail: 'TTTCAGACAT' }).tm;
+
+    const verification = CloningVerificationEngine.verify({
+      construct: { name: 'test', sequence: 'ATG' + 'GCT'.repeat(120) + 'TAA', topology: 'circular' },
+      method: 'in_fusion',
+      primerPairs: [
+        {
+          label: 'thrA',
+          forward: { sequence: fwdSeq, fivePrimeTail: 'GTTTGACAGCTTATCATCGA' },
+          reverse: { sequence: revSeq, fivePrimeTail: 'TTTCAGACAT' },
+        },
+      ],
+      tmConditions: q5Conditions,
+    });
+    const g3 = verification.checks.find(c => c.gate === 'G3_primer_thermodynamics');
+    expect(g3.metrics.pairs[0].forward.tm).toBeCloseTo(expectedFwdTm, 2);
+    expect(g3.metrics.pairs[0].reverse.tm).toBeCloseTo(expectedRevTm, 2);
+  });
+
+  it('keeps multi-part unifiedTaC and report recommendedTa consistent under NEB Q5 and merges deduplicated oligo purposes', async () => {
+    const svc = new ProtocolRegistryService({ builtinRoot: path.resolve(process.cwd(), 'src/data/protocols') });
+    const q5 = (await svc.getProtocol('neb_q5_2x_master_mix'))?.protocol;
+    const infusion = (await svc.getProtocol('takara_infusion_snap_638947'))?.protocol;
+    expect(q5?.id).toBe('neb_q5_2x_master_mix');
+    expect(infusion?.id).toBe('takara_infusion_snap_638947');
+
+    const makeCds = (seed, codons) => {
+      const pool = ['GCT', 'GAC', 'TTC', 'GGC', 'ATC', 'CTG', 'AAC', 'CCG', 'CAG', 'CGT', 'TCT', 'ACC', 'GTT', 'TAC', 'GAA', 'AAG', 'ATG', 'TGG', 'CAT', 'TTT', 'CTC', 'ATT', 'GTA', 'CCA', 'ACT', 'GCC', 'TAT', 'CAA', 'AAT', 'AAA', 'GAT', 'GAG', 'TGC', 'CGC', 'AGC', 'GGT'];
+      let x = (seed * 2654435761) >>> 0;
+      let body = 'ATG';
+      for (let i = 0; i < codons; i++) {
+        x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+        body += pool[x % pool.length];
+      }
+      return body + 'TAA';
+    };
+    const vecSeq = makeCds(17, 650);
+    const partA = makeCds(53, 240);
+    const partB = makeCds(119, 180);
+
+    const res = ClosedLoopRefiner.runMultiPart({
+      vector: { name: 'pVec', sequence: vecSeq, topology: 'circular' },
+      parts: [
+        { name: 'geneA', sequence: partA },
+        { name: 'geneB', sequence: partB },
+      ],
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+      protocols: { pcr: q5, assembly: infusion },
+      maxIterations: 3,
+    });
+    expect(res.success).toBe(true);
+
+    const report = CloningProtocolGenerator.generate({
+      construct: {
+        constructId: 'cst_ta_check',
+        name: 'pVec-geneA-geneB',
+        sequence: res.construct.sequence,
+        length: res.construct.sequence.length,
+        topology: 'circular',
+        operation: 'in_fusion',
+        metadata: {
+          vectorLengthBp: vecSeq.length,
+          vectorAmpliconLengthBp: res.vectorPcr?.length || vecSeq.length,
+          vectorPreparation: 'pcr',
+          partCount: 2,
+          parts: [
+            { name: 'geneA', lengthBp: partA.length, ampliconLengthBp: res.partPrimers[0].expectedAmpliconLength },
+            { name: 'geneB', lengthBp: partB.length, ampliconLengthBp: res.partPrimers[1].expectedAmpliconLength },
+          ],
+          unifiedTaC: res.unifiedTaC,
+          taSpreadC: res.taSpreadC,
+        },
+      },
+      method: 'in_fusion',
+      partCount: 2,
+      primers: [
+        { name: 'pVec_vec_F', role: 'vector_forward', sequence: res.vectorPrimers.forward.sequence, tm: res.vectorPrimers.forward.tm },
+        { name: 'pVec_vec_R', role: 'vector_reverse', sequence: res.vectorPrimers.reverse.sequence, tm: res.vectorPrimers.reverse.tm },
+        ...res.partPrimers.flatMap(pp => [
+          { name: `${pp.part}_F`, role: 'forward', sequence: pp.forward.sequence, tm: pp.forward.tm },
+          { name: `${pp.part}_R`, role: 'reverse', sequence: pp.reverse.sequence, tm: pp.reverse.tm },
+        ]),
+      ],
+      verificationPrimers: {
+        colonyPcrPairs: [
+          { label: 'Junction Colony PCR (Vector-F + Insert-R)', forward: { sequence: 'CACATTTCCCCGAAAAGTGC', tm: 60.2 }, reverse: { sequence: 'GATGCTATCCGGGCACTG', tm: 60.1 }, expectedConstructBandBp: 484, expectedEmptyVectorBandBp: 0 },
+          { label: 'Flanking Colony PCR (Vector-F + Vector-R)', forward: { sequence: 'CACATTTCCCCGAAAAGTGC', tm: 60.2 }, reverse: { sequence: 'ATGCTGTCGGAATGGACG', tm: 60.0 }, expectedConstructBandBp: 1800, expectedEmptyVectorBandBp: 310 },
+        ],
+        sangerPrimers: [
+          { name: 'Seq_5p_Junction_F', sequence: 'CACATTTCCCCGAAAAGTGC', tm: 60.2, coversFrom: 100, coversTo: 700 },
+          { name: 'Seq_3p_Junction_R', sequence: 'ATGCTGTCGGAATGGACG', tm: 60.0, coversFrom: 1200, coversTo: 1800 },
+        ],
+      },
+      verificationReport: res.verification,
+      protocols: { pcr: q5, assembly: infusion },
+    });
+
+    // Unified Ta must match Q5 recommendedTaC (never a hardcoded Tm-3 value)
+    expect(res.unifiedTaC).toBeCloseTo(report.recommendedTaC, 1);
+    expect(report.markdown).toContain(`Unified multi-part annealing temperature: ${report.recommendedTaC}°C`);
+
+    // Deduplicated oligos preserve secondary Colony PCR and Sanger walk aliases/purposes
+    const sharedFwd = report.oligoOrderSheet.find(r => r.sequence === 'CACATTTCCCCGAAAAGTGC');
+    const sharedRev = report.oligoOrderSheet.find(r => r.sequence === 'ATGCTGTCGGAATGGACG');
+    expect(sharedFwd.purpose).toContain('Junction Colony PCR');
+    expect(sharedFwd.purpose).toContain('Flanking Colony PCR');
+    expect(sharedFwd.purpose).toContain('Seq_5p_Junction_F');
+    expect(sharedRev.purpose).toContain('Flanking Colony PCR');
+    expect(sharedRev.purpose).toContain('Seq_3p_Junction_R');
+  });
+
+  it('accepts per-slot protocol overrides (including pcrProtocolId) in run_experiment_design_workflow schema', () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, {});
+    const validation = adapter.validateToolCall('run_experiment_design_workflow', {
+      experimentType: 'multi_part_cloning',
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+      protocolIds: ['takara_infusion_snap_638947'],
+      pcrProtocolId: 'neb_q5_2x_master_mix',
+      assemblyProtocolId: 'takara_infusion_snap_638947',
+      transformationProtocolId: 'ecoli_dh5a_heat_shock',
+    });
+    expect(validation.valid).toBe(true);
+  });
+});

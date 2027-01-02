@@ -425,8 +425,8 @@ class CloningVerificationEngine {
         const isOverlappingSdm =
           method === 'mutagenesis' &&
           (primers?.style === 'complementary_overlapping' || construct?.mode === 'overlapping');
-        const qF = Designer.assessPrimerQuality(fSeq, { ...thermoOptions, fivePrimeTail: fTail });
-        const qR = Designer.assessPrimerQuality(rSeq, { ...thermoOptions, fivePrimeTail: rTail });
+        const qF = Designer.assessPrimerQuality(fSeq, { conditions: thermoOptions, fivePrimeTail: fTail });
+        const qR = Designer.assessPrimerQuality(rSeq, { conditions: thermoOptions, fivePrimeTail: rTail });
         const hetero = isOverlappingSdm ? null : Designer.calculateDimer(fSeq, rSeq, thermoOptions);
 
         const checkHairpin = (sideLabel, hp) => {

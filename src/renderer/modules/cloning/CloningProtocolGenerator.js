@@ -51,18 +51,27 @@ class CloningProtocolGenerator {
     constructName = 'construct',
   } = {}) {
     const rows = [];
-    const seen = new Set();
+    const seen = new Map();
 
-    const pushOligo = ({ name, sequence, role, purpose, fivePrimeMod = '', tm = null }) => {
+    const pushOligo = ({ name, sequence, role, purpose, fivePrimeMod = '', tm = null, aliasLabel = null }) => {
       const seq = String(sequence || '')
         .toUpperCase()
         .replace(/[^ACGTN]/g, '');
       if (!seq) return;
       const dedupeKey = `${seq}|${fivePrimeMod}`;
-      if (seen.has(dedupeKey)) return;
-      seen.add(dedupeKey);
+      const resolvedPurpose = purpose || role || method;
+      if (seen.has(dedupeKey)) {
+        const existing = seen.get(dedupeKey);
+        const extraLabel = aliasLabel
+          ? `${aliasLabel}: ${resolvedPurpose}`
+          : resolvedPurpose;
+        if (extraLabel && !existing.purpose.includes(extraLabel)) {
+          existing.purpose = existing.purpose ? `${existing.purpose}; ${extraLabel}` : extraLabel;
+        }
+        return;
+      }
       const len = seq.length;
-      rows.push({
+      const row = {
         name: name || `${constructName}_${role || 'oligo'}_${rows.length + 1}`,
         sequence: seq,
         lengthNt: len,
@@ -70,8 +79,10 @@ class CloningProtocolGenerator {
         scale: this._synthesisScale(len),
         purification: this._purificationGrade(len),
         annealingTmC: tm !== null && tm !== undefined ? this._round1(tm) : null,
-        purpose: purpose || role || method,
-      });
+        purpose: resolvedPurpose,
+      };
+      seen.set(dedupeKey, row);
+      rows.push(row);
     };
 
     for (const p of Array.isArray(primers) ? primers : []) {
@@ -111,6 +122,7 @@ class CloningProtocolGenerator {
           role: 'sanger_seq',
           purpose: `Sanger sequencing (${sp.coversFrom ?? '?'}..${sp.coversTo ?? '?'} bp)`,
           tm: sp.tm,
+          aliasLabel: sp.name || null,
         });
       }
     }
@@ -764,8 +776,9 @@ class CloningProtocolGenerator {
         );
       }
       if (Number.isFinite(meta.unifiedTaC) && partCount > 1) {
+        const displayUnifiedTa = Number.isFinite(recommendedTa) ? recommendedTa : meta.unifiedTaC;
         perFragmentSchedule.push(
-          `Unified multi-part annealing temperature: ${meta.unifiedTaC}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
+          `Unified multi-part annealing temperature: ${displayUnifiedTa}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
         );
       }
       const pcrCountLabel =
@@ -812,8 +825,9 @@ class CloningProtocolGenerator {
         );
       }
       if (Number.isFinite(meta.unifiedTaC) && partCount > 1) {
+        const displayUnifiedTa = Number.isFinite(recommendedTa) ? recommendedTa : meta.unifiedTaC;
         perFragmentSchedule.push(
-          `Unified multi-part annealing temperature: ${meta.unifiedTaC}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
+          `Unified multi-part annealing temperature: ${displayUnifiedTa}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
         );
       }
       const titleSuffix =

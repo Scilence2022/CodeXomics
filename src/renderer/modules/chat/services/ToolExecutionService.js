@@ -739,6 +739,64 @@ class ToolExecutionService {
             );
           }
         }
+        if (
+          isWorkspaceChat &&
+          ['open_construct_in_tab', 'export_cloning_protocol', 'run_experiment_design_workflow'].includes(toolName) &&
+          finalResult?.success !== false
+        ) {
+          const inner =
+            finalResult?.result && typeof finalResult.result === 'object' && finalResult.executedVia
+              ? finalResult.result
+              : finalResult;
+          const openedGenomeWindowIds = [];
+          const openedDocumentContextIds = [];
+          const addWindowId = id => {
+            if (typeof id === 'string' && id.trim() && !openedGenomeWindowIds.includes(id.trim())) {
+              openedGenomeWindowIds.push(id.trim());
+            }
+          };
+          const addDocId = id => {
+            if (typeof id === 'string' && id.trim() && !openedDocumentContextIds.includes(id.trim())) {
+              openedDocumentContextIds.push(id.trim());
+            }
+          };
+          if (toolName === 'open_construct_in_tab') {
+            addWindowId(inner?.windowId);
+            for (const src of inner?.openedSourceTabs || []) addWindowId(src?.windowId);
+          } else if (toolName === 'export_cloning_protocol') {
+            if (inner?.openedInTab) addDocId(inner?.contextId);
+          } else if (toolName === 'run_experiment_design_workflow') {
+            const tab = inner?.deliverables?.constructTab;
+            addWindowId(tab?.windowId);
+            for (const src of tab?.openedSourceTabs || []) addWindowId(src?.windowId);
+            const rep = inner?.deliverables?.report;
+            if (rep?.openedInTab) addDocId(rep?.contextId);
+          }
+          if (typeof this.chatManager?.adoptOpenedTurnGenomeTab === 'function') {
+            for (const winId of openedGenomeWindowIds) {
+              try {
+                await this.chatManager.adoptOpenedTurnGenomeTab(winId);
+              } catch (adoptError) {
+                console.warn(
+                  '[ToolExecutionService] Could not adopt newly opened construct/source genome tab into turn scope:',
+                  adoptError?.message || adoptError
+                );
+              }
+            }
+          }
+          if (typeof this.chatManager?.adoptOpenedTurnDocumentTab === 'function') {
+            for (const docId of openedDocumentContextIds) {
+              try {
+                await this.chatManager.adoptOpenedTurnDocumentTab(docId);
+              } catch (adoptError) {
+                console.warn(
+                  '[ToolExecutionService] Could not adopt newly opened report document tab into turn scope:',
+                  adoptError?.message || adoptError
+                );
+              }
+            }
+          }
+        }
         return finalResult;
       }
     }
