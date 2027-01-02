@@ -153,7 +153,23 @@ class ProtocolRecipeEvaluator {
 
     const partCount = Math.max(1, Math.round(Number(params.partCount) || 1));
     const vectorLengthBp = Number(params.vectorLengthBp) || 4000;
-    const insertLengthBp = Number(params.insertLengthBp) || 1000;
+    const rawParts = Array.isArray(params.parts)
+      ? params.parts
+          .map((p, idx) => ({
+            name: p?.name || `part_${idx + 1}`,
+            lengthBp: Number.isSafeInteger(Number(p?.lengthBp)) && Number(p?.lengthBp) > 0 ? Number(p.lengthBp) : null,
+          }))
+          .filter(p => p.lengthBp !== null)
+      : Array.isArray(params.partLengthsBp)
+        ? params.partLengthsBp
+            .map((len, idx) => ({
+              name: `part_${idx + 1}`,
+              lengthBp: Number.isSafeInteger(Number(len)) && Number(len) > 0 ? Number(len) : null,
+            }))
+            .filter(p => p.lengthBp !== null)
+        : [];
+    const hasExactParts = partCount > 1 && rawParts.length === partCount;
+    const insertLengthBp = Number(params.insertLengthBp) || (hasExactParts ? rawParts[0].lengthBp : 1000);
     const ampliconLengthBp = Number(params.ampliconLengthBp) || insertLengthBp;
     const vectorMassNg =
       Number.isFinite(Number(params.vectorMassNg)) && Number(params.vectorMassNg) > 0
@@ -165,8 +181,21 @@ class ProtocolRecipeEvaluator {
         : this.resolveMolarRatio(protocol, partCount, protocol.category === 'restriction_digest' ? 3 : 2);
 
     const vectorPmol = this.calcPmol(vectorMassNg, vectorLengthBp);
-    const insertMassNg = this.calcInsertMassNg(vectorMassNg, vectorLengthBp, insertLengthBp, molarRatioNum);
-    const insertPmol = this.calcPmol(insertMassNg, insertLengthBp);
+    const perPartStoichiometry = hasExactParts
+      ? rawParts.map(p => {
+          const massNg = this.calcInsertMassNg(vectorMassNg, vectorLengthBp, p.lengthBp, molarRatioNum);
+          return {
+            name: p.name,
+            lengthBp: p.lengthBp,
+            massNg,
+            pmol: this.calcPmol(massNg, p.lengthBp),
+          };
+        })
+      : null;
+    const insertMassNg = perPartStoichiometry
+      ? null
+      : this.calcInsertMassNg(vectorMassNg, vectorLengthBp, insertLengthBp, molarRatioNum);
+    const insertPmol = perPartStoichiometry ? null : this.calcPmol(insertMassNg, insertLengthBp);
 
     const vectorConc = Number(params.vectorConcNgPerUl);
     const insertConc = Number(params.insertConcNgPerUl);
@@ -220,11 +249,19 @@ class ProtocolRecipeEvaluator {
         perReactionUl = vectorVolUl;
         massNote = `${vectorMassNg} ng (${vectorPmol} pmol)`;
       } else if (comp.role === 'insert') {
-        perReactionUl = insertVolUl !== null ? this._round(insertVolUl * partCount, 2) : null;
-        massNote =
-          partCount > 1
-            ? `${insertMassNg} ng each × ${partCount} (${insertPmol} pmol each, 1:${molarRatioNum})`
-            : `${insertMassNg} ng (${insertPmol} pmol, 1:${molarRatioNum})`;
+        if (perPartStoichiometry) {
+          perReactionUl = null;
+          massNote =
+            perPartStoichiometry
+              .map(p => `${p.name}: ${p.massNg} ng (${p.lengthBp} bp, ${p.pmol} pmol)`)
+              .join('; ') + ` — 1:${molarRatioNum} each`;
+        } else {
+          perReactionUl = insertVolUl !== null ? this._round(insertVolUl * partCount, 2) : null;
+          massNote =
+            partCount > 1
+              ? `${insertMassNg} ng each × ${partCount} (${insertPmol} pmol each, 1:${molarRatioNum})`
+              : `${insertMassNg} ng (${insertPmol} pmol, 1:${molarRatioNum})`;
+        }
       }
 
       if (perReactionUl !== null) {
@@ -325,16 +362,27 @@ class ProtocolRecipeEvaluator {
 
     const stoichiometry =
       protocol.category === 'cloning_assembly' || protocol.category === 'restriction_digest'
-        ? {
-            vectorMassNg,
-            vectorLengthBp,
-            vectorPmol,
-            insertMassNg,
-            insertLengthBp,
-            insertPmol,
-            molarRatio: `1:${molarRatioNum} (vector:insert)`,
-            partCount,
-          }
+        ? perPartStoichiometry
+          ? {
+              vectorMassNg,
+              vectorLengthBp,
+              vectorPmol,
+              parts: perPartStoichiometry,
+              totalInsertMassNg: this._round(perPartStoichiometry.reduce((s, p) => s + (p.massNg || 0), 0), 1),
+              totalInsertPmol: this._round(perPartStoichiometry.reduce((s, p) => s + (p.pmol || 0), 0), 4),
+              molarRatio: `1:${molarRatioNum} (vector:each insert part)`,
+              partCount,
+            }
+          : {
+              vectorMassNg,
+              vectorLengthBp,
+              vectorPmol,
+              insertMassNg,
+              insertLengthBp,
+              insertPmol,
+              molarRatio: `1:${molarRatioNum} (vector:insert)`,
+              partCount,
+            }
         : null;
 
     const markdown = this._formatMixMarkdown({

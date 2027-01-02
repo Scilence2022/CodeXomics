@@ -1,3 +1,5 @@
+const designReceipts = typeof module !== 'undefined' && module.exports ? require('./DesignTaskEvidence') : window.DesignTaskEvidence;
+
 const agentExecutionPolicySettings =
   typeof module !== 'undefined' && module.exports
     ? require('../AgentExecutionSettings')
@@ -132,6 +134,8 @@ class ToolExecutionQueue {
         completedRound: currentRound,
         error: result.success ? null : result.error || 'Unknown error',
         resultSummary: result.success ? chat.createToolResultSummary(result) : null,
+        artifactReceipt: result.success || result.errorCode === 'DELIVERY_INCOMPLETE'
+          ? designReceipts.read(result.tool, payload, result.parameters) : null,
         sourceStatus: payload?.task === 'workspace_question' ? payload.result?.sourceStatus : undefined,
         errorCode: result.errorCode,
         phase: result.phase,
@@ -250,6 +254,12 @@ class ToolExecutionQueue {
       originalMessage,
       toolExecutionState
     );
+    // Full access bypasses approval policy, not a completed delivery.
+    const repeats = executionFilter.executableTools.filter(tool => designReceipts.duplicate(tool, toolExecutionState));
+    if (repeats.length) {
+      executionFilter.executableTools = executionFilter.executableTools.filter(tool => !repeats.includes(tool));
+      executionFilter.suppressedTools.push(...repeats);
+    }
     const pendingTools = [];
     const policyBlockedTools = [];
     const approvalBlocks = new Set();

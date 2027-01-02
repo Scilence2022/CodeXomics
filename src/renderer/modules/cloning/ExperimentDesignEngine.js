@@ -1107,6 +1107,27 @@ class ExperimentDesignEngine {
       throw new Error(`Unsupported experimentType: ${experimentType}`);
     });
 
+    // Retain the audit record. Never publish a failed or incomplete design
+    // through automatic UI, export, or project mutations.
+    const requiresArtifact = experimentType !== 'diagnostic_digest';
+    const evidence = typeof module !== 'undefined' && module.exports
+      ? require('../../../shared/report-evidence') : window.ReportEvidence;
+    const verification = evidence.reviewedChecks(designOutcome?.verification);
+    const missingEvidence = requiresArtifact && (!constructId || !verification?.checks?.length ||
+      verification.status === 'incomplete' || verification.notEvaluatedCount > 0 ||
+      verification.checks.some(c => !['pass', 'warn', 'fail', 'not_applicable'].includes(c?.status)));
+    if (!designOutcome?.success || missingEvidence || (requiresArtifact &&
+        (verification.passed !== true || verification.status === 'fail' || verification.checks.some(c => c.status === 'fail')))) {
+      const incomplete = designOutcome?.status === 'incomplete' || (designOutcome?.success && missingEvidence);
+      return {
+        success: false, workflowId, experimentType, executionRoute, evidenceBoundary: 'in_silico_computation',
+        status: incomplete ? 'incomplete' : 'fail',
+        constructId, verification: verification || null, stages, deliverables, optimization,
+        errorCode: designOutcome?.errorCode || (incomplete ? 'VERIFICATION_INCOMPLETE' : 'VERIFICATION_FAILED'),
+        error: designOutcome?.error || 'Verification was unsuccessful. Automatic delivery skipped.',
+      };
+    }
+
     // Stage 3: Diagnostic Digest Optimization (for cloning constructs)
     if (
       optimizeDigest &&
@@ -1301,7 +1322,10 @@ class ExperimentDesignEngine {
           referencedProtocolIds: params.referencedProtocolIds || null,
         });
         deliverables.report = {
-          success: reportRes?.success !== false,
+          success: reportRes?.success === true,
+          constructId: reportRes?.constructId,
+          delivery: reportRes?.delivery,
+          reportEvidence: reportRes?.reportEvidence,
           reportTitle: reportRes?.reportTitle || null,
           reportFilePath: reportRes?.reportFilePath || null,
           gelSvgFilePath: reportRes?.gelSvgFilePath || null,
@@ -1414,13 +1438,26 @@ class ExperimentDesignEngine {
     }
 
     const totalDurationMs = Date.now() - startedAt;
+    const missingDeliveries = [];
+    const { constructTab, report } = deliverables;
+    if (params.executeOpenTab === true && !(constructTab?.success && constructTab.windowId && constructTab.constructId === constructId)) missingDeliveries.push('construct_tab');
+    if (executeExportReport && (constructId || params.executeExportReport === true) &&
+        (!report?.success || report.constructId !== constructId || report.reportEvidence?.missingSourceLengths ||
+        (params.executeExportReport === true && params.saveReportToFile !== false && report.delivery?.report !== 'saved') ||
+        (params.saveReportToFile === true && report.delivery?.report !== 'saved') ||
+        (params.openReportInTab === true && !report.openedInTab))) missingDeliveries.push('report');
+    if (params.executeGel === true && !deliverables.gelSimulation?.simulated) missingDeliveries.push('gel');
+    if (params.executeSavePrimers === true && (!deliverables.savedPrimers.length || deliverables.savedPrimers.some(p => !p.success))) missingDeliveries.push('saved_primers');
+    if (recordToProject && !deliverables.projectRecord?.experimentRecord) missingDeliveries.push('project_record');
     return {
-      success: Boolean(designOutcome?.success),
+      success: missingDeliveries.length === 0,
+      missingDeliveries,
+      ...(missingDeliveries.length ? { executionStatus: 'partial', errorCode: 'DELIVERY_INCOMPLETE', error: 'Missing delivery evidence: ' + missingDeliveries.join(', ') } : {}),
       workflowId,
       experimentType,
       executionRoute,
       evidenceBoundary: 'in_silico_computation',
-      status: designOutcome?.status || (designOutcome?.success ? 'pass' : 'fail'),
+      status: missingDeliveries.length ? 'incomplete' : designOutcome.status || 'pass',
       totalDurationMs,
       constructId,
       sha256: designOutcome?.sha256 || constructRecord?.sha256 || null,
@@ -1430,6 +1467,11 @@ class ExperimentDesignEngine {
       method: designOutcome?.method || experimentType,
       strategySelectionSource: designOutcome?.strategySelectionSource || null,
       pinnedProtocol: designOutcome?.pinnedProtocol || null,
+      vectorPreparation: designOutcome?.vectorPreparation || constructRecord?.metadata?.vectorPreparation || null,
+      vectorPrimers: designOutcome?.vectorPrimers || null,
+      vectorPcr: designOutcome?.vectorPcr || null,
+      partCount: designOutcome?.partCount ?? constructRecord?.metadata?.partCount ?? null,
+      partLengthsBp: designOutcome?.partLengthsBp || constructRecord?.metadata?.partLengthsBp || null,
       optimization,
       verification: designOutcome?.verification || null,
       primers: designOutcome?.primers || designOutcome?.partPrimers || null,

@@ -426,8 +426,9 @@ class ConversationTranscriptService {
         const status = evidence?.status ?? report?.verificationStatus;
         receipt.reportEvidence = {
           scope: 'software_only',
-          status: ['pass', 'warn', 'fail', 'not_run', 'unverified'].includes(status) ? status : 'unknown',
+          status: ['pass', 'warn', 'fail', 'incomplete', 'not_run', 'unverified'].includes(status) ? status : 'unknown',
           hasWarnings: status === 'warn' || evidence?.hasWarnings === true ? true : null,
+          ...(evidence?.missingSourceLengths === true ? { missingSourceLengths: true } : {}),
           independentReview: 'not_recorded',
           observedOutcome: 'unknown',
         };

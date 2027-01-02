@@ -296,8 +296,13 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(fetched.genbank).toContain('circular');
 
     // Re-run independent verifyCloningConstruct by constructId
+    // Stored primers are evaluated in G3, while G2 remains not_evaluated without a PCR simulation result.
     const verified = await service.verifyCloningConstruct({ constructId: res.constructId });
-    expect(verified.passed).toBe(true);
+    expect(verified.passed).toBe(false);
+    expect(verified.status).toBe('incomplete');
+    expect(verified.notEvaluatedCount).toBeGreaterThanOrEqual(1);
+    expect(verified.checks.find(c => c.gate === 'G2_pcr_specificity')?.status).toBe('not_evaluated');
+    expect(verified.checks.find(c => c.gate === 'G3_primer_thermodynamics')?.status).not.toBe('not_evaluated');
 
     // Load construct into genome browser & open PlasmidView
     await expect(service.openConstructInTab({ constructId: res.constructId })).rejects.toThrow(/isolated/);
@@ -322,7 +327,7 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(candidates[0].heteroDimer).toBeDefined();
   });
 
-  it('Case 7 (Multi-part 3-fragment Golden Gate): domesticates internal BsaI site in part 2, simulates all PCRs + 4-part assembly, and passes verification', async () => {
+  it('Case 7 (Multi-part 3-fragment Golden Gate): domesticates internal BsaI site in part 2, simulates all PCRs + 4-part assembly, and passes full 6-gate verification', async () => {
     const vecClean = scrubSites(makeDna(1400, 131), ['GGTCTC', 'CGTCTC', 'GAAGAC']);
     const part1 = makeCds(60, 132, ['GGTCTC', 'CGTCTC', 'GAAGAC']);
     const rawPart2 = makeCds(70, 133, ['GGTCTC', 'CGTCTC', 'GAAGAC']);
@@ -357,14 +362,121 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(res.domestication.length).toBeGreaterThanOrEqual(1);
     expect(res.partPrimers).toHaveLength(3); // 1 primer pair per insert part
     expect(res.verification.passed).toBe(true);
+    expect(res.verification.notEvaluatedCount).toBe(0);
+    const g2 = res.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    const g3 = res.verification.checks.find(c => c.gate === 'G3_primer_thermodynamics');
+    expect(['pass', 'warn']).toContain(g2?.status);
+    expect(g2?.metrics?.reactionCount).toBe(3);
+    expect(['pass', 'warn']).toContain(g3?.status);
+    expect(g3?.metrics?.pairCount).toBe(3);
     // Confirm domesticated part 2 preserved 100% amino acid identity
     const savedRecord = service.store.get(res.constructId);
     expect(savedRecord.topology).toBe('circular');
+    expect(savedRecord.metadata.partLengthsBp).toEqual([part1.length, part2Dirty.length, part3.length]);
     expect(savedRecord.sequence).not.toContain('GGTCTC');
     expect(savedRecord.sequence).not.toContain(CloningOperations.reverseComplement('GGTCTC'));
     expect(CloningStrategyPlanner.translateDNA(res.domestication[0].domesticatedSequence || part2Dirty, 0)).toBe(
       part2OrigProt
     );
+  });
+
+  it('Case 7b (Multi-part In-Fusion with inverse PCR vector linearization): simulates vector PCR + 2 insert PCRs, passes all 6 gates, and exports exact per-part stoichiometry without estimation', async () => {
+    const vectorSeq = makeDna(2200, 141);
+    const thrA = makeCds(180, 142); // 543 bp
+    const lysC = makeCds(110, 143); // 333 bp
+
+    const mockApp = {
+      currentChromosome: 'pBR322_test',
+      currentSequence: { pBR322_test: vectorSeq },
+      currentAnnotations: { pBR322_test: [{ type: 'rep_origin', name: 'pMB1', start: 50, end: 500, strand: 1 }] },
+      sourceFeatures: { pBR322_test: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    const res = await service.designAndVerifyCloning({
+      parts: [
+        { name: 'thrA', sequence: thrA },
+        { name: 'lysC', sequence: lysC },
+      ],
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.method).toBe('in_fusion');
+    expect(res.vectorPreparation).toBe('pcr');
+    expect(res.vectorPrimers?.forward?.sequence).toBeTruthy();
+    expect(res.vectorPrimers?.reverse?.sequence).toBeTruthy();
+    expect(res.vectorPcr?.length).toBe(vectorSeq.length);
+    expect(res.partCount).toBe(2);
+    expect(res.partLengthsBp).toEqual([thrA.length, lysC.length]);
+    expect(res.verification.passed).toBe(true);
+    expect(res.verification.notEvaluatedCount).toBe(0);
+    const g2 = res.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    const g3 = res.verification.checks.find(c => c.gate === 'G3_primer_thermodynamics');
+    expect(g2?.status).toBe('pass');
+    expect(g2?.metrics?.reactionCount).toBe(3); // vector PCR + thrA + lysC
+    expect(['pass', 'warn']).toContain(g3?.status);
+    expect(g3?.metrics?.pairCount).toBe(3);
+
+    // Export report and confirm exact per-part stoichiometry + vector PCR instructions
+    const exported = await service.exportCloningProtocol({
+      constructId: res.constructId,
+      saveToFile: false,
+      openInTab: false,
+    });
+    expect(exported.success).toBe(true);
+    expect(exported.reportEvidence?.missingSourceLengths).toBeUndefined();
+    expect(exported.stoichiometry?.parts).toHaveLength(2);
+    expect(exported.stoichiometry.parts.map(p => [p.name, p.lengthBp])).toEqual([
+      ['thrA', thrA.length],
+      ['lysC', lysC.length],
+    ]);
+    expect(exported.markdown).toContain('Inverse PCR linearization');
+    expect(exported.markdown).toContain('DpnI');
+    expect(exported.markdown).toContain('pBR322_test_vec_F');
+    expect(exported.markdown).toContain('pBR322_test_vec_R');
+    expect(exported.markdown).toContain('thrA');
+    expect(exported.markdown).toContain('lysC');
+    expect(exported.markdown).not.toContain('NOT EVALUATED');
+  });
+
+  it('Case 7c (Single-insert seamless cloning with inverse PCR vector linearization): verifies both vector and insert PCR reactions and preserves partCount=1 in protocol export', async () => {
+    const vectorSeq = makeDna(2000, 151);
+    const insertSeq = makeCds(120, 152);
+
+    const mockApp = {
+      currentChromosome: 'pVecPCR',
+      currentSequence: { pVecPCR: vectorSeq },
+      currentAnnotations: { pVecPCR: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }] },
+      sourceFeatures: { pVecPCR: { topology: 'circular' } },
+    };
+    const service = new CloningService(mockApp, null);
+
+    const res = await service.designAndVerifyCloning({
+      insert: { name: 'geneA', sequence: insertSeq },
+      method: 'nebuilder',
+      vectorPreparation: 'pcr',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.vectorPreparation).toBe('pcr');
+    expect(res.vectorPrimers?.forward?.sequence).toBeTruthy();
+    expect(res.vectorPcr?.length).toBe(vectorSeq.length);
+    expect(res.verification.passed).toBe(true);
+    expect(res.verification.notEvaluatedCount).toBe(0);
+    const g2 = res.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    expect(g2?.metrics?.reactionCount).toBe(2);
+
+    const exported = await service.exportCloningProtocol({
+      constructId: res.constructId,
+      saveToFile: false,
+      openInTab: false,
+    });
+    expect(exported.success).toBe(true);
+    expect(exported.reportEvidence?.missingSourceLengths).toBeUndefined();
+    expect(exported.stoichiometry?.insertLengthBp).toBe(insertSeq.length);
+    expect(exported.markdown).toContain('Inverse PCR linearization');
   });
 
   it('Case 8 (Closed-loop Site-Directed Mutagenesis): resolves amino-acid mutation shorthand (e.g. K15A), designs Q5 primers, simulates circular SDM, and verifies exact mutant', async () => {
@@ -1298,6 +1410,8 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
         method: 'nebuilder',
       });
       expect(multi.success).toBe(true);
+      expect(multi.verification.passed).toBe(true);
+      expect(multi.verification.notEvaluatedCount).toBe(0);
       const savedMulti = service.store.get(multi.constructId);
       expect(savedMulti.metadata.sourceFiles.insertFilePath).toBe(gbPath);
     } finally {

@@ -817,13 +817,32 @@ class CloningService {
       ...(artifact?.metadata || {}),
     };
 
+    let resolvedPrimerPairs = Array.isArray(params.primerPairs) ? params.primerPairs : null;
+    if (!params.primers && !resolvedPrimerPairs && Array.isArray(artifact?.primers) && artifact.primers.length >= 2) {
+      const pairs = [];
+      for (let i = 0; i + 1 < artifact.primers.length; i += 2) {
+        const a = artifact.primers[i];
+        const b = artifact.primers[i + 1];
+        if (a?.sequence && b?.sequence) {
+          const isRevFirst = String(a.role || '').includes('reverse') && String(b.role || '').includes('forward');
+          const forward = isRevFirst ? b : a;
+          const reverse = isRevFirst ? a : b;
+          const label = String(forward.name || '').replace(/_(?:clone_)?F$/i, '') || `pair_${pairs.length + 1}`;
+          pairs.push({ label, forward, reverse });
+        }
+      }
+      if (pairs.length > 0) resolvedPrimerPairs = pairs;
+    }
+
     const report = CloningVerificationEngine.verify({
       construct: constructPayload,
       method: params.method || artifact?.operation || null,
       vector,
       insert,
       primers: params.primers || null,
+      primerPairs: resolvedPrimerPairs,
       pcrResult: params.pcrResult || null,
+      pcrResults: params.pcrResults || null,
       expectedTopology: params.expectedTopology || resolved.topology,
       expectedProtein: params.expectedProtein || null,
       fusionCdsStart: params.fusionCdsStart,
@@ -850,6 +869,10 @@ class CloningService {
   // exception bodies and repair data out of the model-facing failure message.
   static failureFields(outcome) {
     if (outcome.success) return {};
+    if (outcome.status === 'incomplete') return {
+      phase: 'verification', errorCode: 'VERIFICATION_INCOMPLETE',
+      error: 'Required verification evidence is missing. This result is incomplete.',
+    };
     const phase = outcome.construct ? 'verification' : outcome.totalIterations === 0 ? 'planning' : 'simulation';
     const codes = (outcome.verification?.diagnostics || [])
       .filter(
@@ -1133,6 +1156,7 @@ class CloningService {
         vector,
         parts: resolvedParts,
         method: params.method || 'auto',
+        vectorPreparation: params.vectorPreparation || 'auto',
         ggEnzyme: params.ggEnzyme || null,
         insertionPosition: params.insertionPosition,
         overlapLength: params.overlapLength,
@@ -1141,6 +1165,8 @@ class CloningService {
         host: params.host || 'ecoli',
         maxIterations: params.maxIterations || 6,
         targetTm: params.targetTm,
+        minPrimerLength: params.minPrimerLength,
+        maxPrimerLength: params.maxPrimerLength,
         protocols: preResolvedProtocols,
       });
 
@@ -1154,6 +1180,28 @@ class CloningService {
       let artifact = null;
       if (multi.construct?.sequence) {
         const primerEntries = [];
+        if (multi.vectorPrimers?.forward?.sequence) {
+          primerEntries.push({
+            role: 'vector_forward',
+            name: `${vector.name}_vec_F`,
+            sequence: multi.vectorPrimers.forward.sequence,
+            fivePrimeTail: multi.vectorPrimers.forward.fivePrimeTail || '',
+            tm: multi.vectorPrimers.forward.tm,
+            gcContent: multi.vectorPrimers.forward.gcContent,
+            purpose: 'Vector Linearization PCR (Forward)',
+          });
+        }
+        if (multi.vectorPrimers?.reverse?.sequence) {
+          primerEntries.push({
+            role: 'vector_reverse',
+            name: `${vector.name}_vec_R`,
+            sequence: multi.vectorPrimers.reverse.sequence,
+            fivePrimeTail: multi.vectorPrimers.reverse.fivePrimeTail || '',
+            tm: multi.vectorPrimers.reverse.tm,
+            gcContent: multi.vectorPrimers.reverse.gcContent,
+            purpose: 'Vector Linearization PCR (Reverse)',
+          });
+        }
         for (const pp of multi.partPrimers || []) {
           if (pp.forward?.sequence) {
             primerEntries.push({
@@ -1162,6 +1210,7 @@ class CloningService {
               sequence: pp.forward.sequence,
               fivePrimeTail: pp.forward.fivePrimeTail || '',
               tm: pp.forward.tm,
+              gcContent: pp.forward.gcContent,
             });
           }
           if (pp.reverse?.sequence) {
@@ -1171,10 +1220,16 @@ class CloningService {
               sequence: pp.reverse.sequence,
               fivePrimeTail: pp.reverse.fivePrimeTail || '',
               tm: pp.reverse.tm,
+              gcContent: pp.reverse.gcContent,
             });
           }
         }
         const resolvedMultiPrimers = this._resolvePrimerEntryNames(primerEntries).primers;
+        const partRecords = resolvedParts.map((p, idx) => ({
+          name: p.name,
+          lengthBp: p.sequence.length,
+          ampliconLengthBp: multi.partPcrResults?.[idx]?.pcrResult?.sequence?.length || null,
+        }));
         artifact = this.store.save({
           name: params.name || `${vector.name}_${resolvedParts.length}part_${multi.method}`,
           sequence: multi.construct.sequence,
@@ -1188,7 +1243,11 @@ class CloningService {
           warnings: multi.construct.warnings || [],
           metadata: {
             vectorLengthBp: vector.sequence.length,
+            vectorPreparation: multi.vectorPreparation || 'linearized',
+            vectorAmpliconLengthBp: multi.vectorPcr?.length || null,
             partCount: multi.partCount,
+            partLengthsBp: resolvedParts.map(p => p.sequence.length),
+            parts: partRecords,
             enzymes: multi.method === 'golden_gate' ? [multi.ggEnzyme || params.ggEnzyme || 'BsaI'] : [],
             initialMethod: multi.initialMethod,
             strategyEscalated: multi.strategyEscalated,
@@ -1220,6 +1279,31 @@ class CloningService {
         strategySelectionSource: multi.strategySelectionSource,
         pinnedProtocol: multi.pinnedProtocol,
         partCount: multi.partCount,
+        partLengthsBp: multi.partLengthsBp || resolvedParts.map(p => p.sequence.length),
+        vectorPreparation: multi.vectorPreparation || 'linearized',
+        vectorPrimers: multi.vectorPrimers
+          ? {
+              forward: {
+                sequence: multi.vectorPrimers.forward.sequence,
+                fivePrimeTail: multi.vectorPrimers.forward.fivePrimeTail,
+                annealingSequence: multi.vectorPrimers.forward.annealingSequence,
+                length: multi.vectorPrimers.forward.length,
+                tm: multi.vectorPrimers.forward.tm,
+                gcContent: multi.vectorPrimers.forward.gcContent,
+              },
+              reverse: {
+                sequence: multi.vectorPrimers.reverse.sequence,
+                fivePrimeTail: multi.vectorPrimers.reverse.fivePrimeTail,
+                annealingSequence: multi.vectorPrimers.reverse.annealingSequence,
+                length: multi.vectorPrimers.reverse.length,
+                tm: multi.vectorPrimers.reverse.tm,
+                gcContent: multi.vectorPrimers.reverse.gcContent,
+              },
+              tmDifference: multi.vectorPrimers.tmDifference,
+              recommendedTa: multi.vectorPrimers.recommendedTa,
+            }
+          : null,
+        vectorPcr: multi.vectorPcr || null,
         repaired: multi.repaired,
         strategyEscalated: multi.strategyEscalated,
         escalationReason: multi.escalationReason,
@@ -1265,6 +1349,7 @@ class CloningService {
       insert,
       pcrTemplate,
       method: params.method || 'auto',
+      vectorPreparation: params.vectorPreparation || 'auto',
       enzymes: params.enzymes,
       ggEnzyme: params.ggEnzyme,
       ggOverhangs: params.ggOverhangs,
@@ -1311,6 +1396,28 @@ class CloningService {
     if (loopResult.construct?.sequence) {
       const parentIds = [vector.sourceId, insert.sourceId].filter(id => id && this.store.get(id));
       const primerEntries = [];
+      if (loopResult.vectorPrimers?.forward?.sequence) {
+        primerEntries.push({
+          role: 'vector_forward',
+          name: `${vector.name}_vec_F`,
+          sequence: loopResult.vectorPrimers.forward.sequence,
+          fivePrimeTail: loopResult.vectorPrimers.forward.fivePrimeTail || '',
+          tm: loopResult.vectorPrimers.forward.tm,
+          gcContent: loopResult.vectorPrimers.forward.gcContent,
+          purpose: 'Vector Linearization PCR (Forward)',
+        });
+      }
+      if (loopResult.vectorPrimers?.reverse?.sequence) {
+        primerEntries.push({
+          role: 'vector_reverse',
+          name: `${vector.name}_vec_R`,
+          sequence: loopResult.vectorPrimers.reverse.sequence,
+          fivePrimeTail: loopResult.vectorPrimers.reverse.fivePrimeTail || '',
+          tm: loopResult.vectorPrimers.reverse.tm,
+          gcContent: loopResult.vectorPrimers.reverse.gcContent,
+          purpose: 'Vector Linearization PCR (Reverse)',
+        });
+      }
       if (loopResult.primers?.forward) {
         primerEntries.push({
           role: 'forward',
@@ -1351,6 +1458,9 @@ class CloningService {
           insertInterval:
             loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
           vectorLengthBp: vector.sequence.length,
+          vectorPreparation: loopResult.vectorPreparation || 'linearized',
+          vectorAmpliconLengthBp: loopResult.vectorPcr?.length || null,
+          partCount: 1,
           insertLengthBp: insert.sequence.length,
           ampliconLengthBp: loopResult.pcrAmplicon?.length || insert.sequence.length,
           enzymes:
@@ -1388,6 +1498,30 @@ class CloningService {
       initialMethod: loopResult.initialMethod,
       strategySelectionSource: loopResult.strategySelectionSource,
       pinnedProtocol: loopResult.pinnedProtocol,
+      vectorPreparation: loopResult.vectorPreparation || 'linearized',
+      vectorPrimers: loopResult.vectorPrimers
+        ? {
+            forward: {
+              sequence: loopResult.vectorPrimers.forward.sequence,
+              fivePrimeTail: loopResult.vectorPrimers.forward.fivePrimeTail,
+              annealingSequence: loopResult.vectorPrimers.forward.annealingSequence,
+              length: loopResult.vectorPrimers.forward.length,
+              tm: loopResult.vectorPrimers.forward.tm,
+              gcContent: loopResult.vectorPrimers.forward.gcContent,
+            },
+            reverse: {
+              sequence: loopResult.vectorPrimers.reverse.sequence,
+              fivePrimeTail: loopResult.vectorPrimers.reverse.fivePrimeTail,
+              annealingSequence: loopResult.vectorPrimers.reverse.annealingSequence,
+              length: loopResult.vectorPrimers.reverse.length,
+              tm: loopResult.vectorPrimers.reverse.tm,
+              gcContent: loopResult.vectorPrimers.reverse.gcContent,
+            },
+            tmDifference: loopResult.vectorPrimers.tmDifference,
+            recommendedTa: loopResult.vectorPrimers.recommendedTa,
+          }
+        : null,
+      vectorPcr: loopResult.vectorPcr || null,
       repaired: loopResult.repaired,
       strategyEscalated: loopResult.strategyEscalated,
       escalationReason: loopResult.escalationReason,
@@ -1591,8 +1725,11 @@ class CloningService {
     }
     const includeGelFigure = params.includeGelFigure !== false;
     const effMethod = params.method || record.operation;
+    const insertPrimerCount = Array.isArray(record.primers)
+      ? record.primers.filter(p => !String(p?.role || '').startsWith('vector_')).length
+      : 0;
     const effPartCount =
-      Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((record.primers?.length || 2) / 2));
+      Number(params.partCount) || record.metadata?.partCount || Math.max(1, Math.floor((insertPrimerCount || 2) / 2));
     const storedProtoIds = record.metadata?.protocolIds || {};
     const hasStoredProtoIds = Object.keys(storedProtoIds).length > 0;
     const resolvedProtocols = await this._resolveProtocols(
@@ -1609,6 +1746,10 @@ class CloningService {
       insertLengthBp:
         params.insertLengthBp || record.metadata?.insertLengthBp || record.metadata?.insertInterval?.length || null,
       ampliconLengthBp: params.ampliconLengthBp || record.metadata?.ampliconLengthBp || null,
+      parts: Array.isArray(params.parts) ? params.parts : record.metadata?.parts || null,
+      partLengthsBp: Array.isArray(params.partLengthsBp) ? params.partLengthsBp : record.metadata?.partLengthsBp || null,
+      vectorPreparation: params.vectorPreparation || record.metadata?.vectorPreparation || null,
+      vectorAmpliconLengthBp: params.vectorAmpliconLengthBp || record.metadata?.vectorAmpliconLengthBp || null,
       primers: record.primers || [],
       verificationPrimers: record.metadata?.verificationPrimers || null,
       verificationReport: record.verificationReport || null,

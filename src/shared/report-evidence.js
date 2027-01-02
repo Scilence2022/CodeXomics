@@ -78,22 +78,45 @@ class ReportEvidence {
     }
   }
 
+  // Old stored reports counted empty gates as passes. Correct the read view
+  // without altering the archived artifact or relying on its prose summaries.
+  static reviewedChecks(report) {
+    if (!Array.isArray(report?.checks)) return report;
+    // The separate four-check report records its evidence in the summary.
+    if (report.checks.some(c => c?.gate === 'G1_amplicon_integrity')) return report;
+    const checks = report.checks.map(check => {
+      if (check?.status !== 'pass' || !/^G[1-6]_/.test(check.gate) || Object.keys(check.metrics || {}).length) return check;
+      return { ...check, status: 'not_evaluated', summary: 'No evaluation evidence recorded.' };
+    });
+    const count = status => checks.filter(c => c?.status === status).length;
+    const numbered = new Set(checks.map(c => /^G([1-6])_/.exec(c?.gate)?.[1]).filter(Boolean));
+    const missing = numbered.size ? 6 - numbered.size : 0;
+    const incomplete = missing > 0 || count('not_evaluated') > 0 || (numbered.size > 0 && checks.length !== 6);
+    return {
+      ...report, checks, passCount: count('pass'), notEvaluatedCount: count('not_evaluated') + missing,
+      notApplicableCount: count('not_applicable'),
+      ...(incomplete && report.status === 'pass' ? { status: 'incomplete', passed: false } : {}),
+    };
+  }
+
   static software(report, warnings) {
+    report = this.reviewedChecks(report);
     const checks = Array.isArray(report?.checks) ? report.checks : [];
     const diagnostics = Array.isArray(report?.diagnostics) ? report.diagnostics : [];
     const states = [report?.status, ...checks.map(c => c?.status), ...diagnostics.map(d => d?.severity)];
     const hasWarnings = states.includes('warn') || report?.warnCount > 0 || Boolean(warnings?.length);
-    const hasChecks = checks.length > 0 || (Number.isSafeInteger(report?.passCount) && report.passCount > 0);
+    const hasChecks = checks.some(check => check?.status === 'pass');
     let status = 'unknown';
     if (states.includes('fail') || states.includes('error') || report?.failCount > 0) status = 'fail';
     else if (report?.status === 'not_run') status = 'not_run';
     else if (!report || report.status === 'unverified') status = 'unverified';
+    else if (states.includes('not_evaluated') || states.includes('incomplete')) status = 'incomplete';
     else if (states.includes('warn') || report?.warnCount > 0) status = 'warn';
     else if (
       report.status === 'pass' &&
       hasChecks &&
       report.passed !== false &&
-      checks.every(c => c?.status === 'pass')
+      checks.every(c => c?.status === 'pass' || c?.status === 'not_applicable')
     )
       status = 'pass';
     return {

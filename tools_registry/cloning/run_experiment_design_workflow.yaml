@@ -77,6 +77,11 @@ parameters:
       enum: ['auto', 'restriction_insertion', 'nebuilder', 'gibson', 'in_fusion', 'golden_gate', 'gateway_bp', 'gateway_lr', 'mutagenesis', 'oligo_annealing', 'pcr']
       default: 'auto'
       description: 'Preferred assembly/design method ("auto" honors pinned/@-referenced protocols first, then picks top-ranked feasible method).'
+    vectorPreparation:
+      type: string
+      enum: ['auto', 'pcr', 'digest', 'linear']
+      default: 'auto'
+      description: 'How the plasmid vector backbone is prepared/linearized. Set "pcr" when the user requests obtaining the linearized plasmid vector template via inverse PCR primers (designs and simulates vector PCR, verifies in G2/G3, and includes vector PCR primers + DpnI digestion in the report).'
     mutationSpec:
       type: object
       description: 'Site-directed mutagenesis specification ({ aaMutation, cdsStart, cdsEnd, strand } or { position, length, replacement }).'

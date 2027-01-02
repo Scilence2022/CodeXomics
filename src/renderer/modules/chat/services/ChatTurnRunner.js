@@ -130,7 +130,7 @@ class ChatTurnRunner {
       chatToolStatus,
       ChatRequestLanguage,
     },
-    { ToolCallReview, TurnRecovery }
+    { ToolCallReview, TurnRecovery, DesignTaskEvidence }
   ) {
     const { functionCallRounds: maxRounds, enableEarlyCompletion } = executionSettings;
     let currentRound = 0;
@@ -145,6 +145,18 @@ class ChatTurnRunner {
     let lastSuccessfulResults = [];
     let lastSuccessfulTools = [];
     let consecutiveEmptyResponseRounds = 0;
+
+    const requirements = toolExecutionState.designRequirements || [];
+    const incomplete = () => {
+      toolExecutionState.terminationReason = 'incomplete design evidence';
+      return {
+        finalResponse: DesignTaskEvidence.notice(toolExecutionState, chat.getOutstandingRequestSteps(toolExecutionState)),
+        toolExecutionState,
+      };
+    };
+    // Avoid automatic delivery when the user explicitly requests a referenced
+    // protocol but no protocol reference was attached to the turn.
+    if (requirements.some(r => r.artifactEffect === 'protocol' && !chat.activeTurnProtocolReferences?.length)) return incomplete();
 
     // Iterative function calling loop
     while (currentRound < maxRounds && !taskCompleted) {
@@ -967,13 +979,23 @@ class ChatTurnRunner {
           chat.saveChatTurn();
           console.log(`Tool round replayed into history using the ${replayProtocol} protocol`);
 
+          if (requirements.length && toolResults.some(result => {
+            const data = result.result?.result ?? result.result;
+            return ['VERIFICATION_INCOMPLETE', 'DELIVERY_INCOMPLETE'].includes(result.errorCode) ||
+              (['run_experiment_design_workflow', 'design_and_verify_cloning'].includes(result.tool) &&
+                (data?.status === 'incomplete' || data?.verification?.passed === false));
+          })) return incomplete();
+
           if (successfulResults.length > 0) {
             if (!failedResults.length) toolExecutionState.consecutiveFailureRounds = 0;
             // Clears the consecutive streak only. The cumulative count in
             // totalProtocolRecoveryAttempts is what bounds the turn, because a
             // repair that just re-runs an already-recorded tool is not progress.
             toolExecutionState.protocolRecoveryAttempts = 0;
-            toolExecutionState.truncationRetry = null;
+            // Discovery after truncation does not resolve a missing effect.
+            if (!requirements.length || successfulResults.some(r => !['list_available_tools', 'get_skill'].includes(r.tool))) {
+              toolExecutionState.truncationRetry = null;
+            }
             successfulResults.forEach(result => {
               const toolKey = chat.getToolExecutionKey(result.tool, result.parameters);
               successfulToolExecutionCounts.set(toolKey, (successfulToolExecutionCounts.get(toolKey) || 0) + 1);
@@ -1157,6 +1179,8 @@ class ChatTurnRunner {
       console.log('Returning deterministic incomplete response:', finalResponse);
     }
 
+    if (requirements.length && chat.getOutstandingRequestSteps(toolExecutionState).length &&
+        !/approval|cancel|refusal/.test(toolExecutionState.terminationReason || '')) return incomplete();
     return { finalResponse, toolExecutionState };
   }
 }

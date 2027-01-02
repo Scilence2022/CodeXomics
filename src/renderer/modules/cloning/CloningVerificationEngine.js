@@ -37,7 +37,9 @@ class CloningVerificationEngine {
     vector = null,
     insert = null,
     primers = null,
+    primerPairs = null,
     pcrResult = null,
+    pcrResults = null,
     expectedTopology = 'circular',
     expectedProtein = null,
     fusionCdsStart = null,
@@ -216,67 +218,111 @@ class CloningVerificationEngine {
     // -------------------------------------------------------------------------
     // Gate 2: PCR specificity & multi-amplicon check
     // -------------------------------------------------------------------------
-    let g2Status = 'pass';
-    let g2Summary = 'No PCR amplification step required.';
+    let g2Status = ['oligo_annealing', 'mutagenesis', 'gateway_lr'].includes(method) ? 'not_applicable' : 'not_evaluated';
+    let g2Summary = g2Status === 'not_applicable' ? 'Outside this check’s scope.' : 'No evaluation recorded.';
     let g2Metrics = null;
-    if (pcrResult) {
-      const offTargets = pcrResult.offTargetAmplicons || [];
-      const selfPrimes = pcrResult.selfPrimingAmplicons || [];
-      const tmDiff = pcrResult.thermodynamics?.tmDifference;
-      if (offTargets.length > 0) {
-        g2Status = 'fail';
-        addDiag(
-          'OFF_TARGET_AMPLICON',
-          'G2_pcr_specificity',
-          'fail',
-          `In-silico PCR produced ${offTargets.length} competing off-target amplicon(s) (${offTargets.map(a => `${a.length} bp`).join(', ')}).`,
-          'Redesign primers with longer annealing cores or shifted binding positions.',
-          { offTargetAmplicons: offTargets }
-        );
+    const normalizedPcrList = [];
+    if (Array.isArray(pcrResults) && pcrResults.length > 0) {
+      pcrResults.forEach((entry, idx) => {
+        const res = entry?.pcrResult || entry;
+        if (res?.sequence) {
+          normalizedPcrList.push({
+            label: entry?.label || entry?.part || `reaction_${idx + 1}`,
+            pcr: res,
+          });
+        }
+      });
+    } else if (pcrResult?.sequence) {
+      normalizedPcrList.push({ label: null, pcr: pcrResult });
+    }
+
+    if (normalizedPcrList.length > 0) {
+      g2Status = 'pass';
+      let totalOffTargets = 0;
+      let totalSelfPrimes = 0;
+      const reactionMetrics = [];
+
+      for (const { label, pcr } of normalizedPcrList) {
+        const prefix = label ? `[${label}] ` : '';
+        const offTargets = pcr.offTargetAmplicons || [];
+        const selfPrimes = pcr.selfPrimingAmplicons || [];
+        const tmDiff = pcr.thermodynamics?.tmDifference;
+        totalOffTargets += offTargets.length;
+        totalSelfPrimes += selfPrimes.length;
+
+        if (offTargets.length > 0) {
+          g2Status = 'fail';
+          addDiag(
+            'OFF_TARGET_AMPLICON',
+            'G2_pcr_specificity',
+            'fail',
+            `${prefix}In-silico PCR produced ${offTargets.length} competing off-target amplicon(s) (${offTargets.map(a => `${a.length} bp`).join(', ')}).`,
+            'Redesign primers with longer annealing cores or shifted binding positions.',
+            { ...(label ? { reaction: label } : {}), offTargetAmplicons: offTargets }
+          );
+        }
+        if (selfPrimes.length > 0) {
+          g2Status = 'fail';
+          addDiag(
+            'SELF_PRIMING_AMPLICON',
+            'G2_pcr_specificity',
+            'fail',
+            `${prefix}Single-primer self-priming detected (${selfPrimes.map(a => `${a.pairLabel}:${a.length} bp`).join(', ')}).`,
+            'Exclude self-priming oligo and pick next ranked primer candidate.',
+            { ...(label ? { reaction: label } : {}), selfPrimingAmplicons: selfPrimes }
+          );
+        }
+        if (Number.isFinite(tmDiff) && tmDiff > 6) {
+          g2Status = 'fail';
+          addDiag(
+            'TM_MISMATCH_HIGH',
+            'G2_pcr_specificity',
+            'fail',
+            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> 6°C).`,
+            'Re-balance primer annealing lengths to achieve ΔTm <= 3°C.',
+            { ...(label ? { reaction: label } : {}), tmDifference: tmDiff }
+          );
+        } else if (Number.isFinite(tmDiff) && tmDiff > 3) {
+          if (g2Status === 'pass') g2Status = 'warn';
+          addDiag(
+            'TM_MISMATCH_HIGH',
+            'G2_pcr_specificity',
+            'warn',
+            `${prefix}Forward/reverse annealing Tm difference is ${tmDiff}°C (> 3°C).`,
+            'Fine-tune primer length to bring ΔTm <= 3°C.',
+            { ...(label ? { reaction: label } : {}), tmDifference: tmDiff }
+          );
+        }
+        reactionMetrics.push({
+          ...(label ? { label } : {}),
+          ampliconLength: pcr.sequence.length,
+          offTargetCount: offTargets.length,
+          selfPrimingCount: selfPrimes.length,
+          tmDifference: tmDiff,
+        });
       }
-      if (selfPrimes.length > 0) {
-        g2Status = 'fail';
-        addDiag(
-          'SELF_PRIMING_AMPLICON',
-          'G2_pcr_specificity',
-          'fail',
-          `Single-primer self-priming detected (${selfPrimes.map(a => `${a.pairLabel}:${a.length} bp`).join(', ')}).`,
-          'Exclude self-priming oligo and pick next ranked primer candidate.',
-          { selfPrimingAmplicons: selfPrimes }
-        );
+
+      if (normalizedPcrList.length === 1 && !normalizedPcrList[0].label) {
+        const only = reactionMetrics[0];
+        g2Summary =
+          g2Status === 'pass'
+            ? `Unique ${only.ampliconLength} bp amplicon (0 off-targets` +
+              (Number.isFinite(only.tmDifference) ? `, ΔTm ${only.tmDifference}°C)` : ')')
+            : `${only.offTargetCount} off-target, ${only.selfPrimingCount} self-priming`;
+        g2Metrics = only;
+      } else {
+        const sizes = reactionMetrics.map(r => (r.label ? `${r.label}: ${r.ampliconLength} bp` : `${r.ampliconLength} bp`)).join(', ');
+        g2Summary =
+          g2Status === 'pass'
+            ? `${reactionMetrics.length} PCR reaction(s) verified (${sizes}; 0 off-targets)`
+            : `${reactionMetrics.length} PCR reaction(s): ${totalOffTargets} off-target, ${totalSelfPrimes} self-priming`;
+        g2Metrics = {
+          reactionCount: reactionMetrics.length,
+          offTargetCount: totalOffTargets,
+          selfPrimingCount: totalSelfPrimes,
+          reactions: reactionMetrics,
+        };
       }
-      if (Number.isFinite(tmDiff) && tmDiff > 6) {
-        g2Status = 'fail';
-        addDiag(
-          'TM_MISMATCH_HIGH',
-          'G2_pcr_specificity',
-          'fail',
-          `Forward/reverse annealing Tm difference is ${tmDiff}°C (> 6°C).`,
-          'Re-balance primer annealing lengths to achieve ΔTm <= 3°C.',
-          { tmDifference: tmDiff }
-        );
-      } else if (Number.isFinite(tmDiff) && tmDiff > 3) {
-        if (g2Status === 'pass') g2Status = 'warn';
-        addDiag(
-          'TM_MISMATCH_HIGH',
-          'G2_pcr_specificity',
-          'warn',
-          `Forward/reverse annealing Tm difference is ${tmDiff}°C (> 3°C).`,
-          'Fine-tune primer length to bring ΔTm <= 3°C.',
-          { tmDifference: tmDiff }
-        );
-      }
-      g2Summary =
-        g2Status === 'pass'
-          ? `Unique ${pcrResult.sequence.length} bp amplicon (0 off-targets` +
-            (Number.isFinite(tmDiff) ? `, ΔTm ${tmDiff}°C)` : ')')
-          : `${offTargets.length} off-target, ${selfPrimes.length} self-priming`;
-      g2Metrics = {
-        ampliconLength: pcrResult.sequence.length,
-        offTargetCount: offTargets.length,
-        selfPrimingCount: selfPrimes.length,
-        tmDifference: tmDiff,
-      };
     }
     checks.push({
       gate: 'G2_pcr_specificity',
@@ -289,94 +335,26 @@ class CloningVerificationEngine {
     // -------------------------------------------------------------------------
     // Gate 3: Full-length primer thermodynamics & dimer QC
     // -------------------------------------------------------------------------
-    let g3Status = 'pass';
-    let g3Summary = 'No primers evaluated.';
+    let g3Status = ['oligo_annealing', 'gateway_lr'].includes(method) ? 'not_applicable' : 'not_evaluated';
+    let g3Summary = g3Status === 'not_applicable' ? 'Outside this check’s scope.' : 'No primers evaluated.';
     let g3Metrics = null;
-    if (primers?.forward?.sequence && primers?.reverse?.sequence) {
-      const fSeq = primers.forward.sequence;
-      const rSeq = primers.reverse.sequence;
-      const fTail = primers.forward.fivePrimeTail || '';
-      const rTail = primers.reverse.fivePrimeTail || '';
-      const qF = Designer.assessPrimerQuality(fSeq, { fivePrimeTail: fTail });
-      const qR = Designer.assessPrimerQuality(rSeq, { fivePrimeTail: rTail });
-      const hetero = Designer.calculateDimer(fSeq, rSeq);
-
-      const checkHairpin = (label, hp) => {
-        if (!hp?.flagged) return;
-        const critical = hp.involves3Prime && hp.deltaG < -3.5;
-        if (critical) g3Status = 'fail';
-        else if (g3Status === 'pass') g3Status = 'warn';
-        addDiag(
-          'HAIRPIN_3P_CRITICAL',
-          'G3_primer_thermodynamics',
-          critical ? 'fail' : 'warn',
-          `${label} primer hairpin ΔG = ${hp.deltaG} kcal/mol${hp.involves3Prime ? ' (3′ end)' : ''}.`,
-          'Select alternative primer length or adjust 5′ clamp/overlap.',
-          { primer: label, hairpin: hp }
-        );
-      };
-      checkHairpin('Forward', qF?.hairpin);
-      checkHairpin('Reverse', qR?.hairpin);
-
-      if (hetero?.flagged) {
-        const critical = hetero.involves3Prime && hetero.deltaG < -6.5;
-        if (critical) g3Status = 'fail';
-        else if (g3Status === 'pass') g3Status = 'warn';
-        addDiag(
-          'HETERODIMER_3P_CRITICAL',
-          'G3_primer_thermodynamics',
-          critical ? 'fail' : 'warn',
-          `Primer pair hetero-dimer ΔG = ${hetero.deltaG} kcal/mol${hetero.involves3Prime ? ' (3′ extendable)' : ''}.`,
-          'Pick next ranked primer pair without 3′-end complementarity.',
-          { heteroDimer: hetero }
-        );
-      }
-
-      for (const [label, q] of [
-        ['Forward', qF],
-        ['Reverse', qR],
-      ]) {
-        if (q?.selfDimer?.flagged) {
-          const critical = q.selfDimer.involves3Prime && q.selfDimer.deltaG < -6.5;
-          // Palindromic 6-bp restriction sites in a 5' tail (e.g., EcoRI GAATTC, BamHI GGATCC)
-          // naturally self-pair at ~-5 to -8 kcal/mol without affecting 3'-end extension.
-          // Only flag non-3'-end self-dimers when severe (< -9.5 kcal/mol).
-          const moderateNon3p = !critical && q.selfDimer.deltaG < -9.5;
-          if (critical) {
-            g3Status = 'fail';
-            addDiag(
-              'SELFDIMER_CRITICAL',
-              'G3_primer_thermodynamics',
-              'fail',
-              `${label} primer 3′-extendable self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
-              'Adjust primer annealing length to eliminate 3′-end self-complementarity.',
-              { primer: label, selfDimer: q.selfDimer }
-            );
-          } else if (moderateNon3p) {
-            if (g3Status === 'pass') g3Status = 'warn';
-            addDiag(
-              'SELFDIMER_MODERATE',
-              'G3_primer_thermodynamics',
-              'warn',
-              `${label} primer internal/5′ self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
-              'Adjust 5′ protective bases or annealing length if PCR efficiency is low.',
-              { primer: label, selfDimer: q.selfDimer }
-            );
-          }
+    const normalizedPairs = [];
+    if (Array.isArray(primerPairs) && primerPairs.length > 0) {
+      primerPairs.forEach((pair, idx) => {
+        if (pair?.forward?.sequence && pair?.reverse?.sequence) {
+          normalizedPairs.push({
+            label: pair.label || pair.part || `pair_${idx + 1}`,
+            forward: pair.forward,
+            reverse: pair.reverse,
+          });
         }
-        if (q?.repeats?.longestRun?.length > 5) {
-          if (g3Status === 'pass') g3Status = 'warn';
-          addDiag(
-            'HOMOPOLYMER_RUN',
-            'G3_primer_thermodynamics',
-            'warn',
-            `${label} primer contains a ${q.repeats.longestRun.length}-nt ${q.repeats.longestRun.base} homopolymer run.`,
-            'Shift primer annealing boundary away from homopolymer.',
-            { primer: label, repeat: q.repeats.longestRun }
-          );
-        }
-      }
+      });
+    } else if (primers?.forward?.sequence && primers?.reverse?.sequence) {
+      normalizedPairs.push({ label: null, forward: primers.forward, reverse: primers.reverse });
+    }
 
+    if (normalizedPairs.length > 0) {
+      g3Status = 'pass';
       const compactQc = q =>
         q
           ? {
@@ -390,20 +368,127 @@ class CloningVerificationEngine {
               longestHomopolymer: q.repeats?.longestRun?.length ?? 0,
             }
           : null;
-      g3Summary = `Fwd Tm ${qF?.tm}°C (${fSeq.length} nt) · Rev Tm ${qR?.tm}°C (${rSeq.length} nt)` +
-        (hetero ? ` · Hetero-dimer ΔG ${hetero.deltaG}` : '');
-      g3Metrics = {
-        forward: compactQc(qF),
-        reverse: compactQc(qR),
-        heteroDimer: hetero
-          ? {
-              deltaG: hetero.deltaG,
-              length: hetero.length,
-              involves3Prime: Boolean(hetero.involves3Prime),
-              flagged: Boolean(hetero.flagged),
+
+      const pairMetrics = [];
+      for (const pair of normalizedPairs) {
+        const prefix = pair.label ? `[${pair.label}] ` : '';
+        const fSeq = pair.forward.sequence;
+        const rSeq = pair.reverse.sequence;
+        const fTail = pair.forward.fivePrimeTail || '';
+        const rTail = pair.reverse.fivePrimeTail || '';
+        const qF = Designer.assessPrimerQuality(fSeq, { fivePrimeTail: fTail });
+        const qR = Designer.assessPrimerQuality(rSeq, { fivePrimeTail: rTail });
+        const hetero = Designer.calculateDimer(fSeq, rSeq);
+
+        const checkHairpin = (sideLabel, hp) => {
+          if (!hp?.flagged) return;
+          const critical = hp.involves3Prime && hp.deltaG < -3.5;
+          if (critical) g3Status = 'fail';
+          else if (g3Status === 'pass') g3Status = 'warn';
+          addDiag(
+            'HAIRPIN_3P_CRITICAL',
+            'G3_primer_thermodynamics',
+            critical ? 'fail' : 'warn',
+            `${prefix}${sideLabel} primer hairpin ΔG = ${hp.deltaG} kcal/mol${hp.involves3Prime ? ' (3′ end)' : ''}.`,
+            'Select alternative primer length or adjust 5′ clamp/overlap.',
+            { ...(pair.label ? { pair: pair.label } : {}), primer: sideLabel, hairpin: hp }
+          );
+        };
+        checkHairpin('Forward', qF?.hairpin);
+        checkHairpin('Reverse', qR?.hairpin);
+
+        if (hetero?.flagged) {
+          const critical = hetero.involves3Prime && hetero.deltaG < -6.5;
+          if (critical) g3Status = 'fail';
+          else if (g3Status === 'pass') g3Status = 'warn';
+          addDiag(
+            'HETERODIMER_3P_CRITICAL',
+            'G3_primer_thermodynamics',
+            critical ? 'fail' : 'warn',
+            `${prefix}Primer pair hetero-dimer ΔG = ${hetero.deltaG} kcal/mol${hetero.involves3Prime ? ' (3′ extendable)' : ''}.`,
+            'Pick next ranked primer pair without 3′-end complementarity.',
+            { ...(pair.label ? { pair: pair.label } : {}), heteroDimer: hetero }
+          );
+        }
+
+        for (const [sideLabel, q] of [
+          ['Forward', qF],
+          ['Reverse', qR],
+        ]) {
+          if (q?.selfDimer?.flagged) {
+            const critical = q.selfDimer.involves3Prime && q.selfDimer.deltaG < -6.5;
+            // Palindromic 6-bp restriction sites in a 5' tail (e.g., EcoRI GAATTC, BamHI GGATCC)
+            // naturally self-pair at ~-5 to -8 kcal/mol without affecting 3'-end extension.
+            // Only flag non-3'-end self-dimers when severe (< -9.5 kcal/mol).
+            const moderateNon3p = !critical && q.selfDimer.deltaG < -9.5;
+            if (critical) {
+              g3Status = 'fail';
+              addDiag(
+                'SELFDIMER_CRITICAL',
+                'G3_primer_thermodynamics',
+                'fail',
+                `${prefix}${sideLabel} primer 3′-extendable self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+                'Adjust primer annealing length to eliminate 3′-end self-complementarity.',
+                { ...(pair.label ? { pair: pair.label } : {}), primer: sideLabel, selfDimer: q.selfDimer }
+              );
+            } else if (moderateNon3p) {
+              if (g3Status === 'pass') g3Status = 'warn';
+              addDiag(
+                'SELFDIMER_MODERATE',
+                'G3_primer_thermodynamics',
+                'warn',
+                `${prefix}${sideLabel} primer internal/5′ self-dimer ΔG = ${q.selfDimer.deltaG} kcal/mol.`,
+                'Adjust 5′ protective bases or annealing length if PCR efficiency is low.',
+                { ...(pair.label ? { pair: pair.label } : {}), primer: sideLabel, selfDimer: q.selfDimer }
+              );
             }
-          : null,
-      };
+          }
+          if (q?.repeats?.longestRun?.length > 5) {
+            if (g3Status === 'pass') g3Status = 'warn';
+            addDiag(
+              'HOMOPOLYMER_RUN',
+              'G3_primer_thermodynamics',
+              'warn',
+              `${prefix}${sideLabel} primer contains a ${q.repeats.longestRun.length}-nt ${q.repeats.longestRun.base} homopolymer run.`,
+              'Shift primer annealing boundary away from homopolymer.',
+              { ...(pair.label ? { pair: pair.label } : {}), primer: sideLabel, repeat: q.repeats.longestRun }
+            );
+          }
+        }
+
+        pairMetrics.push({
+          ...(pair.label ? { label: pair.label } : {}),
+          forward: compactQc(qF),
+          reverse: compactQc(qR),
+          heteroDimer: hetero
+            ? {
+                deltaG: hetero.deltaG,
+                length: hetero.length,
+                involves3Prime: Boolean(hetero.involves3Prime),
+                flagged: Boolean(hetero.flagged),
+              }
+            : null,
+        });
+      }
+
+      if (normalizedPairs.length === 1 && !normalizedPairs[0].label) {
+        const only = pairMetrics[0];
+        const fSeq = normalizedPairs[0].forward.sequence;
+        const rSeq = normalizedPairs[0].reverse.sequence;
+        g3Summary =
+          `Fwd Tm ${only.forward?.tm}°C (${fSeq.length} nt) · Rev Tm ${only.reverse?.tm}°C (${rSeq.length} nt)` +
+          (only.heteroDimer ? ` · Hetero-dimer ΔG ${only.heteroDimer.deltaG}` : '');
+        g3Metrics = only;
+      } else {
+        const brief = pairMetrics
+          .map(p => `${p.label || 'pair'}: ${p.forward?.tm ?? '?'}°C/${p.reverse?.tm ?? '?'}°C`)
+          .join('; ');
+        g3Summary = `${pairMetrics.length} primer pair(s) evaluated (${brief})`;
+        g3Metrics = {
+          pairCount: pairMetrics.length,
+          pairs: pairMetrics,
+        };
+      }
     }
     checks.push({
       gate: 'G3_primer_thermodynamics',
@@ -416,11 +501,12 @@ class CloningVerificationEngine {
     // -------------------------------------------------------------------------
     // Gate 4: Digest, ligation & Golden Gate fidelity
     // -------------------------------------------------------------------------
-    let g4Status = 'pass';
-    let g4Summary = 'Enzyme & ligation checks passed.';
+    let g4Status = 'not_applicable';
+    let g4Summary = 'Outside this check’s scope.';
     const g4Metrics = {};
 
     if (method === 'golden_gate' || construct.fidelityScore !== undefined) {
+      g4Status = Number.isFinite(construct.fidelityScore) ? 'pass' : 'not_evaluated';
       g4Metrics.fidelityScore = construct.fidelityScore;
       g4Metrics.overhangs = construct.overhangs;
       g4Metrics.residualSiteCount = construct.residualSiteCount;
@@ -481,6 +567,9 @@ class CloningVerificationEngine {
       }
       g4Summary = `Golden Gate (${construct.enzyme}): fidelity ${construct.fidelityScore}%, residual sites ${construct.residualSiteCount || 0}`;
     } else if (method === 'restriction_insertion' || construct.ligationKind) {
+      g4Metrics.ligationKind = construct.ligationKind || null;
+      g4Metrics.enzymeCount = enzymes?.length || 0;
+      g4Status = construct.ligationKind || (insert?.sequence && enzymes?.length) ? 'pass' : 'not_evaluated';
       if (insert?.sequence && Array.isArray(enzymes) && enzymes.length > 0) {
         const internalCuts = Cloning.findCuts(insert.sequence, enzymes, db, { topology: 'linear' });
         if (internalCuts.length > 0) {
@@ -529,10 +618,11 @@ class CloningVerificationEngine {
     // -------------------------------------------------------------------------
     // Gate 5: Homology overlap junction quality (Gibson / NEBuilder / In-Fusion)
     // -------------------------------------------------------------------------
-    let g5Status = 'pass';
-    let g5Summary = 'Not an overlap assembly.';
+    let g5Status = ['in_fusion', 'gibson', 'nebuilder', 'overlap_pcr'].includes(method) ? 'not_evaluated' : 'not_applicable';
+    let g5Summary = g5Status === 'not_evaluated' ? 'No evaluation recorded.' : 'Not an overlap assembly.';
     const g5Metrics = {};
     if (Array.isArray(construct.junctions) && construct.junctions.length > 0 && construct.junctions[0].tm !== undefined) {
+      g5Status = construct.junctions.every(j => Number.isFinite(j.tm)) ? 'pass' : 'not_evaluated';
       g5Metrics.junctions = construct.junctions;
       for (const j of construct.junctions) {
         if (Number.isFinite(j.tm) && j.tm < 45) {
@@ -634,18 +724,24 @@ class CloningVerificationEngine {
       metrics: diagResult,
     });
 
-    const failCount = diagnostics.filter(d => d.severity === 'fail').length;
-    const warnCount = diagnostics.filter(d => d.severity === 'warn').length;
-    const passCount = checks.filter(c => c.status === 'pass').length;
-    const status = failCount > 0 ? 'fail' : warnCount > 0 ? 'warn' : 'pass';
-    const penaltyScore = failCount * 100 + warnCount * 10;
+    const count = status => checks.filter(check => check.status === status).length;
+    const failCount = count('fail');
+    const warnCount = count('warn');
+    const passCount = count('pass');
+    const notEvaluatedCount = count('not_evaluated');
+    const notApplicableCount = count('not_applicable');
+    const status = failCount ? 'fail' : notEvaluatedCount ? 'incomplete' : warnCount ? 'warn' : 'pass';
+    // Keep diagnostic weights independent of the presentation counts.
+    const penaltyScore = diagnostics.reduce((sum, d) => sum + (d.severity === 'fail' ? 100 : d.severity === 'warn' ? 10 : 0), 0);
 
     return {
       status,
-      passed: failCount === 0,
+      passed: failCount === 0 && notEvaluatedCount === 0,
       failCount,
       warnCount,
       passCount,
+      notEvaluatedCount,
+      notApplicableCount,
       penaltyScore,
       checks,
       diagnostics,
