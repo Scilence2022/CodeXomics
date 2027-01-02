@@ -170,6 +170,19 @@ class WorkflowProgressView {
     );
     row('Coordination setting', this.choice(coordinationLabels, receipt.coordination));
     row('Confirmation', `${labelFor('approval', receipt.approval?.status)} · ${this.number(receipt.approval?.count)}`);
+    if (receipt.workflowProgress?.stage && receipt.workflowProgress.stage !== 'unknown') {
+      const wp = receipt.workflowProgress;
+      const stageParts = [wp.stage];
+      if (wp.method && wp.method !== 'unknown') stageParts.push(wp.method);
+      if (Number.isSafeInteger(wp.iteration) && Number.isSafeInteger(wp.maxIterations)) {
+        stageParts.push(`iter ${wp.iteration}/${wp.maxIterations}`);
+      } else if (Number.isSafeInteger(wp.targetIndex) && Number.isSafeInteger(wp.totalTargets)) {
+        stageParts.push(`target ${wp.targetIndex}/${wp.totalTargets}`);
+      } else if (Number.isSafeInteger(wp.stageIndex) && Number.isSafeInteger(wp.totalStages)) {
+        stageParts.push(`stage ${wp.stageIndex}/${wp.totalStages}`);
+      }
+      row('Workflow stage', stageParts.join(' · '));
+    }
     row('Last observed', this.timestamp(receipt.updatedAt));
     if (suppression.observedRounds > 0 || receipt.stopCode === 'action_not_authorized') {
       row('Suppressed call candidates (retained rounds)', this.number(suppression.count));

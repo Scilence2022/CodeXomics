@@ -2180,7 +2180,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getLongTermMemoryContextString()}
+${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getAutonomousDesignContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}
@@ -2385,6 +2385,28 @@ Metabolic Pathway Examples:
       return hint ? `${hint}\n` : '';
     } catch (error) {
       console.warn('[LLMContextService] Failed to build protocol context:', error);
+      return '';
+    }
+  }
+
+  /**
+   * Compact guidance active only when Autonomous Design (`design_auto`) mode
+   * is enabled (suppressed in benchmark mode to preserve prompt baselines).
+   */
+  getAutonomousDesignContextString() {
+    try {
+      if (typeof this.chatManager.isBenchmarkMode === 'function' && this.chatManager.isBenchmarkMode()) {
+        return '';
+      }
+      if (typeof this.chatManager.hasAutonomousDesignRoute !== 'function' || !this.chatManager.hasAutonomousDesignRoute()) {
+        return '';
+      }
+      return (
+        'AUTONOMOUS DESIGN ROUTE (`design_auto` active):\n' +
+        '- Prefer a single `run_experiment_design_workflow` call (supports `multiStrategyRanking`, `baseConstructId` follow-up, `resumeDeliverablesOnly`, and `targets[]` batch campaigns) over manually chaining separate cloning/PCR/digest/gel/report tools.\n' +
+        '- Resolve missing workspace/project file paths via read-only discovery (`get_current_state`, `manage_project(list_files)`) before designing; pause only on genuine biological ambiguity, verification failure, or destructive/review-signoff actions.\n'
+      );
+    } catch {
       return '';
     }
   }
@@ -2601,7 +2623,7 @@ Current CodeXomics State:
 - User-defined features: ${context.genomeBrowser.currentState.userDefinedFeaturesCount ?? 'Unknown'}
 
 ${mcpServersInfo}
-${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getLongTermMemoryContextString()}
+${this.getSkillsContextString()}${this.getProtocolsContextString()}${this.getAutonomousDesignContextString()}${this.getLongTermMemoryContextString()}
 Available Tools Summary:
 - Total Available Tools: ${context.genomeBrowser.toolSources.total}
 - Local Tools: ${context.genomeBrowser.toolSources.local}

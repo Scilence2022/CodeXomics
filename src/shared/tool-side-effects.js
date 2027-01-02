@@ -170,17 +170,78 @@ function isWorkspaceBenchmark(name) {
 }
 
 // Tools whose window-target requirement depends on parameter values (some
-// parameter combinations execute locally in the ChatBox rather than on a
-// genome window). Their JSON Schema keeps windowId optional in multi-genome
-// mode, while requiresWindowTarget() still enforces the exact runtime rule.
-const CONDITIONAL_WINDOW_TARGET_TOOLS = Object.freeze(
-  new Set(['set_panel_layout', 'assign_task_to_agent', 'get_agent_status'])
+// parameter combinations execute locally in the ChatBox or against explicit
+// file paths / stored constructs rather than an implicit genome window). Their
+// JSON Schema keeps windowId optional in multi-genome mode, while
+// requiresWindowTarget() still enforces the exact runtime rule.
+const SELF_CONTAINED_DESIGN_TOOLS = Object.freeze(
+  new Set([
+    'run_experiment_design_workflow',
+    'design_and_verify_cloning',
+    'optimize_pcr_primers',
+    'optimize_diagnostic_digest',
+  ])
 );
+
+const CONDITIONAL_WINDOW_TARGET_TOOLS = Object.freeze(
+  new Set([
+    'set_panel_layout',
+    'assign_task_to_agent',
+    'get_agent_status',
+    ...SELF_CONTAINED_DESIGN_TOOLS,
+  ])
+);
+
+function isSelfContainedDesignWorkflowCall(name, parameters = {}) {
+  if (!SELF_CONTAINED_DESIGN_TOOLS.has(name) || !parameters || typeof parameters !== 'object') return false;
+  if (parameters.resumeDeliverablesOnly && parameters.constructId) return true;
+  if (parameters.baseConstructId) return true;
+  if (parameters.constructId && !parameters.chromosome && !parameters.geneName) return true;
+  if (parameters.targetSequence && !parameters.chromosome && !parameters.templateChromosome) return true;
+  if (parameters.filePath && !parameters.chromosome) return true;
+  if (
+    typeof parameters.target === 'object' &&
+    parameters.target &&
+    (parameters.target.filePath || parameters.target.sequence || parameters.target.constructId) &&
+    !parameters.chromosome &&
+    !parameters.templateChromosome
+  ) {
+    return true;
+  }
+  if (
+    typeof parameters.construct === 'object' &&
+    parameters.construct &&
+    (parameters.construct.filePath || parameters.construct.sequence || parameters.construct.constructId)
+  ) {
+    return true;
+  }
+  const hasExplicitVector = Boolean(
+    parameters.vectorFilePath ||
+      (typeof parameters.vector === 'object' &&
+        parameters.vector &&
+        (parameters.vector.filePath || parameters.vector.sequence || parameters.vector.constructId))
+  );
+  const hasExplicitInsert = Boolean(
+    parameters.insertFilePath ||
+      parameters.insertSequence ||
+      parameters.spacerSequence ||
+      parameters.aaMutation ||
+      parameters.mutationSpec ||
+      (Array.isArray(parameters.mutations) && parameters.mutations.length > 0) ||
+      (Array.isArray(parameters.parts) && parameters.parts.length >= 2) ||
+      (Array.isArray(parameters.targets) && parameters.targets.length > 0) ||
+      (typeof parameters.insert === 'object' &&
+        parameters.insert &&
+        (parameters.insert.filePath || parameters.insert.sequence || parameters.insert.constructId))
+  );
+  return hasExplicitVector && hasExplicitInsert && !parameters.vectorChromosome && !parameters.insertChromosome;
+}
 
 // For gateway calls only. Even read-only Actions reports belong to one window.
 // The main process evaluates this rule independently against its pinned turn.
 function requiresWindowTarget(name, parameters) {
   if (isWorkspaceBenchmark(name)) return false;
+  if (isSelfContainedDesignWorkflowCall(name, parameters)) return false;
   return !isReadOnlyToolCall(name, parameters) ||
     name === 'list_action_reports' || name === 'list_action_test_runs' ||
     (name === 'list_action_topics' && parameters?.include_workspace === true);
@@ -239,6 +300,7 @@ const toolSideEffects = {
   isReadOnlyToolName,
   getExplicitToolEffect,
   isReadOnlyToolCall,
+  isSelfContainedDesignWorkflowCall,
   isAutonomousDesignWorkflowCall,
   MUTATING_TOOL_PATTERN,
   READ_ONLY_TOOL_PREFIXES,

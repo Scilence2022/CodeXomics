@@ -932,6 +932,7 @@ class CloningService {
       const oligoRes = ClosedLoopRefiner.runOligoAnnealing({
         vector,
         spacerSequence: spacer,
+        targetSequence: params.targetSequence || null,
         insertName: params.insertName || params.name || 'sgRNA_insert',
         enzymes: defaultOligoEnzymes,
         prependGForU6: Boolean(params.prependGForU6),
@@ -1030,6 +1031,11 @@ class CloningService {
         enzymes: oligoRes.enzymes,
         prependedG: oligoRes.prependedG,
         repaired: oligoRes.repaired,
+        optimizationOutcome: oligoRes.optimizationOutcome,
+        initialPenaltyScore: oligoRes.initialPenaltyScore,
+        finalPenaltyScore: oligoRes.finalPenaltyScore,
+        improvementDelta: oligoRes.improvementDelta,
+        ...(oligoRes.discoveredSpacers ? { discoveredSpacers: oligoRes.discoveredSpacers } : {}),
         totalIterations: oligoRes.totalIterations,
         iterations: oligoRes.iterations,
         primers: oligoRes.primers,
@@ -1045,24 +1051,43 @@ class CloningService {
     }
 
     // Mode A: Closed-loop Site-Directed Mutagenesis (SDM)
-    if (params.method === 'mutagenesis' || params.mutationSpec || params.aaMutation) {
+    if (
+      params.method === 'mutagenesis' ||
+      params.mutationSpec ||
+      params.aaMutation ||
+      (Array.isArray(params.mutations) && params.mutations.length > 0)
+    ) {
       const mutationSpec = params.mutationSpec || {
         aaMutation: params.aaMutation,
         cdsStart: params.cdsStart,
         cdsEnd: params.cdsEnd,
         strand: params.strand,
+        geneName: params.geneName,
         position: params.position,
         length: params.length,
         replacement: params.replacement,
       };
+      const rawProtoSdmTm = preResolvedProtocols?.mutagenesis?.designConstraints?.primer?.targetTmC;
       const sdmTargetTm =
-        params.targetTm || Number(preResolvedProtocols?.mutagenesis?.designConstraints?.primer?.targetTmC) || 62.0;
+        params.targetTm !== null && params.targetTm !== undefined && params.targetTm !== '' && Number.isFinite(Number(params.targetTm))
+          ? Number(params.targetTm)
+          : rawProtoSdmTm !== null && rawProtoSdmTm !== undefined && rawProtoSdmTm !== '' && Number.isFinite(Number(rawProtoSdmTm))
+            ? Number(rawProtoSdmTm)
+            : null;
       const sdm = ClosedLoopRefiner.runMutagenesis({
         template: vector,
         mutationSpec,
+        mutations: Array.isArray(params.mutations) ? params.mutations : null,
+        multiSiteStrategy: params.multiSiteStrategy || 'auto',
+        geneName: params.geneName || null,
         host: params.host || 'ecoli',
+        primerStyle: params.primerStyle || null,
         targetTm: sdmTargetTm,
         maxIterations: params.maxIterations || 5,
+        enableSilentScreeningSite: params.enableSilentScreeningSite !== false,
+        protocols: preResolvedProtocols,
+        signal: params.signal || params.__executionContext?.signal || null,
+        onProgress: params.onProgress || params.__executionContext?.onProgress || null,
       });
 
       const sdmSelectionSource =
@@ -1076,12 +1101,34 @@ class CloningService {
       let artifact = null;
       if (sdm.construct?.sequence) {
         const mutLabel = sdm.mutation?.aaMutation || `pos${sdm.mutation?.position || 1}`;
-        const rawPrimerEntries = sdm.primers
-          ? [
-              { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
-              { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
-            ]
-          : [];
+        let rawPrimerEntries = [];
+        if (Array.isArray(sdm.partPrimers) && sdm.partPrimers.length > 0) {
+          for (const pp of sdm.partPrimers) {
+            if (pp.forward?.sequence) {
+              rawPrimerEntries.push({
+                role: 'forward',
+                name: `${vector.name}_${pp.part}_F`,
+                sequence: pp.forward.sequence,
+                fivePrimeTail: pp.forward.fivePrimeTail || '',
+                tm: pp.forward.tm,
+              });
+            }
+            if (pp.reverse?.sequence) {
+              rawPrimerEntries.push({
+                role: 'reverse',
+                name: `${vector.name}_${pp.part}_R`,
+                sequence: pp.reverse.sequence,
+                fivePrimeTail: pp.reverse.fivePrimeTail || '',
+                tm: pp.reverse.tm,
+              });
+            }
+          }
+        } else if (sdm.primers) {
+          rawPrimerEntries = [
+            { role: 'forward', name: `${vector.name}_${mutLabel}_F`, sequence: sdm.primers.forward.sequence, fivePrimeTail: sdm.primers.forward.fivePrimeTail || '', tm: sdm.primers.forward.tm },
+            { role: 'reverse', name: `${vector.name}_${mutLabel}_R`, sequence: sdm.primers.reverse.sequence, fivePrimeTail: sdm.primers.reverse.fivePrimeTail || '', tm: sdm.primers.reverse.tm },
+          ];
+        }
         const primerEntries = this._resolvePrimerEntryNames(rawPrimerEntries).primers;
         artifact = this.store.save({
           name: params.name || `${vector.name}_${mutLabel}`,
@@ -1095,6 +1142,8 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             mutation: sdm.mutation,
+            primerStyle: sdm.primerStyle,
+            screeningSite: sdm.screeningSite || null,
             initialMethod: 'mutagenesis',
             strategySelectionSource: sdmSelectionSource,
             pinnedProtocol: prePinned
@@ -1130,8 +1179,18 @@ class CloningService {
         strategySelectionSource: sdmSelectionSource,
         pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
         mutation: sdm.mutation,
+        ...(sdm.mutations ? { mutations: sdm.mutations } : {}),
+        ...(sdm.multiSiteStrategy ? { multiSiteStrategy: sdm.multiSiteStrategy } : {}),
+        ...(sdm.onePotFragmentCount ? { onePotFragmentCount: sdm.onePotFragmentCount, partPrimers: sdm.partPrimers } : {}),
+        ...(sdm.mergedProximalClusters ? { mergedProximalClusters: sdm.mergedProximalClusters, reactionCount: sdm.reactionCount } : {}),
+        primerStyle: sdm.primerStyle,
+        screeningSite: sdm.screeningSite || null,
         exactMutantMatch: sdm.exactMutantMatch,
         repaired: sdm.repaired,
+        optimizationOutcome: sdm.optimizationOutcome,
+        initialPenaltyScore: sdm.initialPenaltyScore,
+        finalPenaltyScore: sdm.finalPenaltyScore,
+        improvementDelta: sdm.improvementDelta,
         totalIterations: sdm.totalIterations,
         iterations: sdm.iterations,
         primers: sdm.primers,
@@ -1144,15 +1203,28 @@ class CloningService {
       const resolvedParts = await Promise.all(
         params.parts.map(async (part, idx) => {
           const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'design_and_verify_cloning');
+          let partTemplate = null;
+          if (resolved.sourceFilePath) {
+            try {
+              const full = await this._resolveRef({ filePath: resolved.sourceFilePath }, `part ${idx + 1} template`, 'design_and_verify_cloning');
+              if (full?.sequence && full.sequence.length > resolved.sequence.length) {
+                partTemplate = full;
+              }
+            } catch {
+              partTemplate = null;
+            }
+          }
           return {
             name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,
             sequence: resolved.sequence,
             features: resolved.features,
+            sourceType: resolved.sourceType || null,
             sourceFilePath: resolved.sourceFilePath || null,
+            pcrTemplate: partTemplate,
           };
         })
       );
-      const multi = ClosedLoopRefiner.runMultiPart({
+      const multiOptions = {
         vector,
         parts: resolvedParts,
         method: params.method || 'auto',
@@ -1168,7 +1240,12 @@ class CloningService {
         minPrimerLength: params.minPrimerLength,
         maxPrimerLength: params.maxPrimerLength,
         protocols: preResolvedProtocols,
-      });
+        signal: params.signal || params.__executionContext?.signal || null,
+        onProgress: params.onProgress || params.__executionContext?.onProgress || null,
+      };
+      const multi = params.multiStrategyRanking === true
+        ? ClosedLoopRefiner.runMultiPartPareto(multiOptions)
+        : ClosedLoopRefiner.runMultiPart(multiOptions);
 
       const finalMultiProtocols = multi.strategyEscalated
         ? await this._resolveProtocols(
@@ -1244,9 +1321,16 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             vectorPreparation: multi.vectorPreparation || 'linearized',
+            linearizationMode: multi.linearizationMode || null,
+            linearizationEnzyme: multi.linearizationEnzyme || null,
             vectorAmpliconLengthBp: multi.vectorPcr?.length || null,
             partCount: multi.partCount,
             partLengthsBp: resolvedParts.map(p => p.sequence.length),
+            junctionOverlapLengths: multi.junctionOverlapLengths || null,
+            unifiedTaC: multi.unifiedTaC ?? null,
+            taSpreadC: multi.taSpreadC ?? null,
+            ...(Array.isArray(multi.candidateComparison) ? { candidateComparison: multi.candidateComparison } : {}),
+            ...(multi.protocolCompatibilityWarnings ? { protocolCompatibilityWarnings: multi.protocolCompatibilityWarnings } : {}),
             parts: partRecords,
             enzymes: multi.method === 'golden_gate' ? [multi.ggEnzyme || params.ggEnzyme || 'BsaI'] : [],
             initialMethod: multi.initialMethod,
@@ -1254,6 +1338,8 @@ class CloningService {
             escalationReason: multi.escalationReason,
             strategySelectionSource: multi.strategySelectionSource,
             pinnedProtocol: multi.pinnedProtocol,
+            verificationPrimers: multi.verificationPrimers || null,
+            domestication: multi.domestication || [],
             protocolIds: finalMultiProtocols?.ids || null,
             sourceFiles: {
               vectorFilePath: vector.sourceFilePath || null,
@@ -1305,6 +1391,18 @@ class CloningService {
           : null,
         vectorPcr: multi.vectorPcr || null,
         repaired: multi.repaired,
+        optimizationOutcome: multi.optimizationOutcome,
+        initialPenaltyScore: multi.initialPenaltyScore,
+        finalPenaltyScore: multi.finalPenaltyScore,
+        improvementDelta: multi.improvementDelta,
+        junctionOverlapLengths: multi.junctionOverlapLengths || null,
+        linearizationMode: multi.linearizationMode || null,
+        linearizationEnzyme: multi.linearizationEnzyme || null,
+        unifiedTaC: multi.unifiedTaC ?? null,
+        taSpreadC: multi.taSpreadC ?? null,
+        ...(Array.isArray(multi.candidateComparison) ? { candidateComparison: multi.candidateComparison } : {}),
+        ...(multi.protocolCompatibilityWarnings ? { protocolCompatibilityWarnings: multi.protocolCompatibilityWarnings } : {}),
+        verificationPrimers: multi.verificationPrimers || null,
         strategyEscalated: multi.strategyEscalated,
         escalationReason: multi.escalationReason,
         totalIterations: multi.totalIterations,
@@ -1339,12 +1437,39 @@ class CloningService {
     }
 
     const insert = await this._resolveRef(insertRef, 'insert', 'design_and_verify_cloning');
-    const pcrTemplate = params.pcrTemplate
+    // Automatically bind the full source genome/plasmid as pcrTemplate for Gate 2
+    // off-target verification whenever the insert was sliced from a larger record.
+    let pcrTemplate = params.pcrTemplate
       ? await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning')
       : null;
+    if (!pcrTemplate && insert.sourceFilePath) {
+      try {
+        const fullSource = await this._resolveRef(
+          { filePath: insert.sourceFilePath },
+          'full insert source template',
+          'design_and_verify_cloning'
+        );
+        if (fullSource?.sequence && fullSource.sequence.length > insert.sequence.length) {
+          pcrTemplate = fullSource;
+        }
+      } catch {
+        pcrTemplate = null;
+      }
+    }
+    if (!pcrTemplate) {
+      const chr = params.insertChromosome || insert.chromosome || null;
+      if (chr && this.app?.currentSequence?.[chr] && this.app.currentSequence[chr].length > insert.sequence.length) {
+        pcrTemplate = {
+          name: chr,
+          sequence: this.app.currentSequence[chr],
+          topology: 'linear',
+          features: this.app?.currentAnnotations?.[chr] || [],
+        };
+      }
+    }
     const resolvedProtocols = preResolvedProtocols;
 
-    const loopResult = ClosedLoopRefiner.run({
+    const runOptions = {
       vector,
       insert,
       pcrTemplate,
@@ -1368,7 +1493,12 @@ class CloningService {
       minPrimerLength: params.minPrimerLength,
       maxPrimerLength: params.maxPrimerLength,
       protocols: resolvedProtocols,
-    });
+      signal: params.signal || params.__executionContext?.signal || null,
+      onProgress: params.onProgress || params.__executionContext?.onProgress || null,
+    };
+    const loopResult = params.multiStrategyRanking === true
+      ? ClosedLoopRefiner.runMultiStrategyPareto(runOptions)
+      : ClosedLoopRefiner.run(runOptions);
 
     // Ensure stored assembly protocol matches the final method if strategy escalated or auto-switched
     let finalProtocols = resolvedProtocols;
@@ -1459,6 +1589,8 @@ class CloningService {
             loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
           vectorLengthBp: vector.sequence.length,
           vectorPreparation: loopResult.vectorPreparation || 'linearized',
+          linearizationMode: loopResult.linearizationMode || null,
+          linearizationEnzyme: loopResult.linearizationEnzyme || null,
           vectorAmpliconLengthBp: loopResult.vectorPcr?.length || null,
           partCount: 1,
           insertLengthBp: insert.sequence.length,
@@ -1473,6 +1605,8 @@ class CloningService {
           strategySelectionSource: loopResult.strategySelectionSource,
           pinnedProtocol: loopResult.pinnedProtocol,
           domestication: loopResult.domestication || [],
+          ...(Array.isArray(loopResult.candidateComparison) ? { candidateComparison: loopResult.candidateComparison } : {}),
+          ...(loopResult.vectorFusionContext ? { vectorFusionContext: loopResult.vectorFusionContext } : {}),
           verificationPrimers: loopResult.verificationPrimers || null,
           protocolIds: finalProtocols?.ids || null,
           sourceFiles: {
@@ -1499,6 +1633,9 @@ class CloningService {
       strategySelectionSource: loopResult.strategySelectionSource,
       pinnedProtocol: loopResult.pinnedProtocol,
       vectorPreparation: loopResult.vectorPreparation || 'linearized',
+      linearizationMode: loopResult.linearizationMode || null,
+      linearizationEnzyme: loopResult.linearizationEnzyme || null,
+      ...(loopResult.autoFusionTagDetected ? { autoFusionTagDetected: loopResult.autoFusionTagDetected } : {}),
       vectorPrimers: loopResult.vectorPrimers
         ? {
             forward: {
@@ -1523,6 +1660,11 @@ class CloningService {
         : null,
       vectorPcr: loopResult.vectorPcr || null,
       repaired: loopResult.repaired,
+      optimizationOutcome: loopResult.optimizationOutcome,
+      initialPenaltyScore: loopResult.initialPenaltyScore,
+      finalPenaltyScore: loopResult.finalPenaltyScore,
+      improvementDelta: loopResult.improvementDelta,
+      ...(Array.isArray(loopResult.candidateComparison) ? { candidateComparison: loopResult.candidateComparison } : {}),
       strategyEscalated: loopResult.strategyEscalated,
       escalationReason: loopResult.escalationReason,
       totalIterations: loopResult.totalIterations,
@@ -2360,10 +2502,29 @@ class CloningService {
       }
     }
 
+    // Gather additional loaded chromosomes/plasmids for multi-record off-target screening
+    const backgroundTemplates = [];
+    if (this.app?.currentSequence && typeof this.app.currentSequence === 'object') {
+      const primaryChr = working.targetMetadata?.chromosome || params.chromosome || template?.name || null;
+      for (const [chrKey, chrSeq] of Object.entries(this.app.currentSequence)) {
+        if (chrKey === primaryChr || !chrSeq || typeof chrSeq !== 'string') continue;
+        backgroundTemplates.push({ name: chrKey, sequence: chrSeq, topology: 'linear' });
+      }
+    }
+    const wildTypeTemplate = params.wildTypeTemplate
+      ? await this._resolveRef(params.wildTypeTemplate, 'wildTypeTemplate', 'optimize_pcr_primers')
+      : null;
+
     const opt = ExperimentDesignEngine.optimizePcrPrimers({
       targetSequence: working.targetSequence,
       targetName,
       template,
+      backgroundTemplates,
+      wildTypeTemplate,
+      targetCoordinates:
+        Number.isFinite(Number(working.targetMetadata?.start)) && Number.isFinite(Number(working.targetMetadata?.end))
+          ? { start: Number(working.targetMetadata.start), end: Number(working.targetMetadata.end) }
+          : null,
       assayType: params.assayType || 'pcr',
       targetTm: params.targetTm,
       tmTolerance: params.tmTolerance,
@@ -2381,9 +2542,12 @@ class CloningService {
       preserveCoordinates: Boolean(working.targetMetadata),
       searchWindow: params.searchWindow,
       excludeSequences: params.excludeSequences,
+      excludeIntervals: params.excludeIntervals,
       protocols: resolvedProtocols,
       maxIterations: params.maxIterations || 5,
       strictSpecificity: params.strictSpecificity !== false,
+      signal: params.signal || params.__executionContext?.signal || null,
+      onProgress: params.onProgress || params.__executionContext?.onProgress || null,
     });
 
     const decoratedPair =
@@ -2491,6 +2655,8 @@ class CloningService {
       constructLength: artifact?.length || null,
       constructTopology: artifact?.topology || 'linear',
       repaired: opt.repaired,
+      optimizationOutcome: opt.optimizationOutcome,
+      expandedShortTarget: Boolean(opt.expandedShortTarget),
       totalIterations: opt.totalIterations,
       initialPenaltyScore: opt.initialPenaltyScore,
       finalPenaltyScore: opt.finalPenaltyScore,

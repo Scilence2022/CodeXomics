@@ -66,6 +66,25 @@ class DesignTaskEvidence {
     const partial = workflow && data?.errorCode === 'DELIVERY_INCOMPLETE' && data?.executionStatus === 'partial';
     if (!partial && (!this.valid(payload) || !this.valid(data) || data.success !== true)) return null;
     if (partial && (data.cancelled || data.callOnly || data.executed === false || payload?.cancelled)) return null;
+
+    // Batch autonomous design campaign receipt (`experimentType === 'batch'`)
+    if (workflow && data.experimentType === 'batch' && Array.isArray(data.results) && data.results.length > 0) {
+      if (data.passedCount !== data.totalTargets || data.results.some(r => !r?.success || !r.constructId)) return null;
+      const batchEffects = ['design'];
+      const allVerified = data.results.every(r => r.verificationPassed === true || r.verification?.passed === true);
+      if (allVerified) batchEffects.push('verification');
+      if (data.results.every(r => r.deliverables?.constructTab?.success && r.deliverables?.constructTab?.windowId)) {
+        batchEffects.push('tab');
+      }
+      if (
+        data.batchSummaryMarkdown ||
+        data.results.every(r => r.deliverables?.report?.success && r.deliverables?.report?.delivery?.report === 'saved')
+      ) {
+        batchEffects.push('report');
+      }
+      return { id: data.workflowId || `batch:${data.results.map(r => r.constructId).join(',')}`, effects: batchEffects, protocolIds: [], partial: false };
+    }
+
     const id = data.constructId;
     if (typeof id !== 'string' || !id.trim() || (params.constructId && params.constructId !== id)) return null;
     const effects = [];

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T04:49:30.275Z",
-  "registryHash": "8251a3e94ad1b6642ef54c00d26a088f7d0ec897905326fd00e25f39667635e5",
+  "generatedAt": "2027-01-02T05:55:45.972Z",
+  "registryHash": "d84c8e9142602db185f83cc1669fbbf6e924024df9f9504207ae3cdf1c2891a4",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -5879,7 +5879,83 @@
           },
           "aaMutation": {
             "type": "string",
-            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\"). Automatically locates annotated plasmid CDS when cdsStart/cdsEnd are omitted."
+          },
+          "mutations": {
+            "type": "array",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations. Proximal sites (<=15 bp) merge into one composite primer pair; distant sites use one-pot multi-fragment seamless assembly or sequential SDM.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "multiSiteStrategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sequential",
+              "seamless_assembly"
+            ],
+            "default": "auto",
+            "description": "Strategy for >=2 distant mutagenesis sites: \"auto\" (one-pot NEBuilder assembly for >=3 distant sites, sequential for 2), \"seamless_assembly\" (force one-pot multi-fragment assembly), or \"sequential\"."
+          },
+          "primerStyle": {
+            "type": "string",
+            "enum": [
+              "back_to_back",
+              "complementary_overlapping"
+            ],
+            "description": "SDM primer architecture override (\"back_to_back\" for Q5 SDM or \"complementary_overlapping\" for QuikChange; auto-derived from active/@-referenced mutagenesis protocol when omitted)."
+          },
+          "enableSilentScreeningSite": {
+            "type": "boolean",
+            "default": true,
+            "description": "When optimizing amino-acid mutagenesis codons, prefer synonymous replacement codons that gain or lose a common diagnostic restriction site."
+          },
+          "multiStrategyRanking": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and method=\"auto\" without a pinned protocol, simulate and compare Top-K feasible cloning strategies on composite wet-lab utility (Pareto ranking) and include the comparison table in the report."
+          },
+          "wildTypeTemplate": {
+            "description": "Optional wild-type/unmodified reference SequenceRef for genotyping or colony PCR band-size discrimination.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "baseConstructId": {
+            "type": "string",
+            "description": "Optional prior constructId for incremental follow-up refinement (inherits prior vector/insert/protocols, applies overrides, records lineage, and returns deltaFromBase)."
+          },
+          "resumeDeliverablesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true alongside constructId, skip design/optimization stages and idempotently execute only pending Stage 4-8 deliverables."
+          },
+          "targets": {
+            "type": "array",
+            "description": "Optional array of target specs (e.g., gene names or per-target parameter overrides) for batch/combinatorial autonomous design sharing the same vector and producing one deduplicated 96-well oligo order CSV.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
           },
           "spacerSequence": {
             "type": "string",
@@ -41140,7 +41216,83 @@
           },
           "aaMutation": {
             "type": "string",
-            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\")."
+            "description": "Amino-acid substitution shorthand for mutagenesis (e.g., \"K42A\"). Automatically locates annotated plasmid CDS when cdsStart/cdsEnd are omitted."
+          },
+          "mutations": {
+            "type": "array",
+            "description": "Optional list of multiple amino-acid or nucleotide mutations. Proximal sites (<=15 bp) merge into one composite primer pair; distant sites use one-pot multi-fragment seamless assembly or sequential SDM.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "multiSiteStrategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sequential",
+              "seamless_assembly"
+            ],
+            "default": "auto",
+            "description": "Strategy for >=2 distant mutagenesis sites: \"auto\" (one-pot NEBuilder assembly for >=3 distant sites, sequential for 2), \"seamless_assembly\" (force one-pot multi-fragment assembly), or \"sequential\"."
+          },
+          "primerStyle": {
+            "type": "string",
+            "enum": [
+              "back_to_back",
+              "complementary_overlapping"
+            ],
+            "description": "SDM primer architecture override (\"back_to_back\" for Q5 SDM or \"complementary_overlapping\" for QuikChange; auto-derived from active/@-referenced mutagenesis protocol when omitted)."
+          },
+          "enableSilentScreeningSite": {
+            "type": "boolean",
+            "default": true,
+            "description": "When optimizing amino-acid mutagenesis codons, prefer synonymous replacement codons that gain or lose a common diagnostic restriction site."
+          },
+          "multiStrategyRanking": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true and method=\"auto\" without a pinned protocol, simulate and compare Top-K feasible cloning strategies on composite wet-lab utility (Pareto ranking) and include the comparison table in the report."
+          },
+          "wildTypeTemplate": {
+            "description": "Optional wild-type/unmodified reference SequenceRef for genotyping or colony PCR band-size discrimination.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "baseConstructId": {
+            "type": "string",
+            "description": "Optional prior constructId for incremental follow-up refinement (inherits prior vector/insert/protocols, applies overrides, records lineage, and returns deltaFromBase)."
+          },
+          "resumeDeliverablesOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true alongside constructId, skip design/optimization stages and idempotently execute only pending Stage 4-8 deliverables."
+          },
+          "targets": {
+            "type": "array",
+            "description": "Optional array of target specs (e.g., gene names or per-target parameter overrides) for batch/combinatorial autonomous design sharing the same vector and producing one deduplicated 96-well oligo order CSV.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
           },
           "spacerSequence": {
             "type": "string",

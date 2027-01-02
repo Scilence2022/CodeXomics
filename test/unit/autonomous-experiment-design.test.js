@@ -814,3 +814,652 @@ describe('ExperimentDesignEngine.runWorkflow (End-to-End Autonomous Execution Ro
     }
   });
 });
+
+describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)', () => {
+  const ClosedLoopRefiner = require('../../src/renderer/modules/cloning/ClosedLoopRefiner');
+  const CloningProtocolGenerator = require('../../src/renderer/modules/cloning/CloningProtocolGenerator');
+  const CloningVerificationEngine = require('../../src/renderer/modules/cloning/CloningVerificationEngine');
+
+  const ggForbidden = ['GGTCTC', 'CGTCTC', 'GAAGAC', 'GCTCTTC', 'CACCTGC', 'GAATTC', 'CTCGAG'];
+  const cleanVec = scrubSites(makeDna(1600, 71), ggForbidden);
+  const cleanIns = makeCds(110, 73, ggForbidden);
+
+  it('supports all 5 Golden Gate Type IIS enzymes (BsaI, BsmBI, BbsI, SapI, PaqCI) with exact spacer and overhang geometry', () => {
+    for (const enz of ['BsaI', 'BsmBI', 'BbsI', 'SapI', 'PaqCI']) {
+      const res = ClosedLoopRefiner.run({
+        vector: { name: 'pGGVec', sequence: cleanVec, topology: 'circular' },
+        insert: { name: 'ggGene', sequence: cleanIns },
+        method: 'golden_gate',
+        ggEnzyme: enz,
+        allowStrategyFallback: false,
+        maxIterations: 3,
+      });
+      expect(res.success, `${enz} single-insert GG`).toBe(true);
+      expect(res.verification.passed, `${enz} verification`).toBe(true);
+      expect(res.construct.residualSiteCount, `${enz} residual sites`).toBe(0);
+    }
+
+    // Multi-part with 3-bp SapI and 2-bp-spacer BbsI also succeeds and generates verification primers
+    const part2 = makeCds(95, 79, ggForbidden);
+    for (const enz of ['BbsI', 'SapI', 'PaqCI']) {
+      const mp = ClosedLoopRefiner.runMultiPart({
+        vector: { name: 'pGGMulti', sequence: cleanVec, topology: 'circular' },
+        parts: [
+          { name: 'geneA', sequence: cleanIns },
+          { name: 'geneB', sequence: part2 },
+        ],
+        method: 'golden_gate',
+        ggEnzyme: enz,
+        allowStrategyFallback: false,
+        maxIterations: 3,
+      });
+      expect(mp.success, `${enz} multi-part GG`).toBe(true);
+      expect(mp.verificationPrimers).toBeTruthy();
+      expect(mp.verificationPrimers.colonyPcrPairs.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('protects non-coding promoters from codon domestication in multi-part Golden Gate and switches Type IIS enzyme instead', () => {
+    const promoterSeq = scrubSites(makeDna(90, 81), ggForbidden) + 'GGTCTC' + scrubSites(makeDna(90, 82), ggForbidden);
+    const mp = ClosedLoopRefiner.runMultiPart({
+      vector: { name: 'pMultiProt', sequence: cleanVec, topology: 'circular' },
+      parts: [
+        {
+          name: 'pT7_promoter',
+          sequence: promoterSeq,
+          features: [{ type: 'promoter', name: 'T7', start: 1, end: promoterSeq.length, strand: 1 }],
+        },
+        {
+          name: 'gfp',
+          sequence: cleanIns,
+          features: [{ type: 'CDS', name: 'gfp', start: 1, end: cleanIns.length, strand: 1 }],
+        },
+      ],
+      method: 'golden_gate',
+      ggEnzyme: 'BsaI',
+      allowDomestication: true,
+      allowStrategyFallback: false,
+      maxIterations: 4,
+    });
+
+    expect(mp.success).toBe(true);
+    expect(mp.domestication).toEqual([]);
+    expect(mp.ggEnzyme).not.toBe('BsaI');
+    expect(mp.construct.sequence).toContain(promoterSeq);
+  });
+
+  it('automatically enables inverse PCR vector linearization when vectorPreparation="auto" and vector lacks unique cutters', () => {
+    const commonSites = CloningStrategyPlanner.COMMON_CLONING_ENZYMES.map(
+      n => CloningOperations.enzymeDatabase().get(n)?.recognition
+    ).filter(Boolean);
+    const noCutterVec = scrubSites(makeDna(1800, 91), commonSites);
+    const ins = makeCds(110, 93, commonSites);
+
+    const res = ClosedLoopRefiner.run({
+      vector: { name: 'pNoMCS', sequence: noCutterVec, topology: 'circular' },
+      insert: { name: 'insertGene', sequence: ins },
+      method: 'auto',
+      vectorPreparation: 'auto',
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.vectorPreparation).toBe('pcr');
+    expect(res.vectorPrimers?.forward?.sequence).toBeTruthy();
+    expect(res.vectorPrimers?.reverse?.sequence).toBeTruthy();
+    expect(res.vectorPcr?.length).toBeGreaterThan(1000);
+  });
+
+  it('supports automatic CDS discovery, QuikChange complementary_overlapping SDM primers, Gate 2 plasmid audit, and silent screening sites', () => {
+    // Non-repetitive CDS with Lys (AAA) at codon 12
+    const baseCds = makeCds(80, 107, []);
+    const cds = baseCds.slice(0, 33) + 'AAA' + baseCds.slice(36);
+    const plasmid = makeDna(600, 105) + cds + makeDna(600, 106);
+
+    const quikChangeProtocol = {
+      mutagenesis: {
+        id: 'agilent_quikchange_lightning',
+        name: 'Agilent QuikChange Lightning',
+        designConstraints: {
+          primerStyle: 'complementary_overlapping',
+          primer: { minAnnealingLength: 25, maxAnnealingLength: 45, targetTmC: 78, maxTmDiffC: 3 },
+        },
+      },
+    };
+
+    // Omit cdsStart/cdsEnd — must auto-discover from annotated CDS feature
+    const res = ClosedLoopRefiner.runMutagenesis({
+      template: {
+        name: 'pMutAuto',
+        sequence: plasmid,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'targetGene', start: 601, end: 600 + cds.length, strand: 1 }],
+      },
+      mutationSpec: { aaMutation: 'K12A' },
+      protocols: quikChangeProtocol,
+      enableSilentScreeningSite: true,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.exactMutantMatch).toBe(true);
+    expect(res.primerStyle).toBe('complementary_overlapping');
+    expect(res.construct.mode).toBe('overlapping');
+    expect(res.primers.forward.length).toBeGreaterThanOrEqual(25);
+    expect(res.primers.forward.length).toBeLessThanOrEqual(45);
+    expect(res.mutation.cdsName).toBe('targetGene');
+    const g2 = res.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    expect(g2.status).toBe('pass');
+  });
+
+  it('renders real domestication codons, iteration actionsTaken, and Pareto strategy comparison in workflow receipts and reports', async () => {
+    const forbidden2 = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
+    const v2 =
+      scrubSites(makeDna(750, 121), forbidden2) +
+      'GAATTC' +
+      'ATGCTAGCTAGC' +
+      'CTCGAG' +
+      'TACGTACGTACG' +
+      'GGATCC' +
+      'CGTACGTACGTA' +
+      'AAGCTT' +
+      scrubSites(makeDna(750, 122), forbidden2);
+    const insWithSite = makeCds(110, 123, forbidden2);
+    const siteInjected = insWithSite.slice(0, 90) + 'GAATTC' + insWithSite.slice(96);
+
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+    const wf = await svc.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: { name: 'pPareto', sequence: v2, topology: 'circular' },
+      insert: { name: 'paretoGene', sequence: siteInjected },
+      method: 'auto',
+      multiStrategyRanking: true,
+      executeGel: false,
+      executeOpenTab: false,
+      saveReportToFile: false,
+    });
+
+    expect(wf.success).toBe(true);
+    expect(wf.optimization.actionsTaken.length).toBeGreaterThan(0);
+    expect(wf.optimization.outcome).toBeTruthy();
+    expect(Array.isArray(wf.optimization.candidateComparison)).toBe(true);
+    expect(wf.optimization.candidateComparison.length).toBeGreaterThanOrEqual(2);
+
+    // Verify ProtocolGenerator renders domestication codons (never ? -> ?) and actionsTaken
+    const dom = CloningStrategyPlanner.domesticateSequence('ATGGCTGCTGAATTCGCTGCTTAA', ['EcoRI']);
+    const rec = svc.store.get(wf.constructId);
+    rec.metadata.domestication = dom.mutations;
+    const report = CloningProtocolGenerator.generate({ construct: rec, method: rec.operation });
+    expect(report.markdown).toContain('### Multi-Strategy Pareto Comparison');
+    expect(report.markdown).toContain(`\`${dom.mutations[0].oldCodon}\` → \`${dom.mutations[0].newCodon}\``);
+    expect(report.markdown).not.toContain('`?` → `?`');
+    expect(report.markdown).toContain(wf.optimization.actionsTaken[0]);
+  });
+
+  it('flags CRISPR Pol III TTTT risk, does not mark first-pass 5-G as repaired, and supports auto-PAM spacer discovery', () => {
+    const bbsVec =
+      scrubSites(makeDna(700, 131), ['GAAGAC']) +
+      'GAAGACACCGG' +
+      'ATGCTAGCTAGC' +
+      'AAACAGTCTTC' +
+      scrubSites(makeDna(700, 132), ['GAAGAC']);
+
+    const polyTRes = ClosedLoopRefiner.runOligoAnnealing({
+      vector: { name: 'pU6', sequence: bbsVec, topology: 'circular' },
+      spacerSequence: 'ACGTTTTTGCTAGCTAGCTA',
+      enzymes: ['BbsI'],
+      prependGForU6: true,
+    });
+    expect(polyTRes.prependedG).toBe(true);
+    expect(polyTRes.repaired).toBe(false);
+    expect(polyTRes.verification.diagnostics.some(d => d.code === 'POL3_TERMINATOR_RISK')).toBe(true);
+
+    const autoRes = ClosedLoopRefiner.runOligoAnnealing({
+      vector: { name: 'pU6', sequence: bbsVec, topology: 'circular' },
+      targetSequence: cleanIns,
+      enzymes: ['BbsI'],
+      prependGForU6: true,
+    });
+    expect(autoRes.success).toBe(true);
+    expect(autoRes.discoveredSpacers?.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('expands short (<150 bp) PCR targets using parent template coordinates and supports Gate 6 reconciliation', () => {
+    const fullTemplate = makeDna(900, 141);
+    const shortExon = fullTemplate.slice(400, 480); // 80 bp < 150 bp
+    const pcr = ExperimentDesignEngine.optimizePcrPrimers({
+      targetSequence: shortExon,
+      targetName: 'shortExon',
+      template: { name: 'chr1', sequence: fullTemplate, topology: 'linear' },
+      targetCoordinates: { start: 401, end: 480 },
+      maxIterations: 4,
+    });
+    expect(pcr.success).toBe(true);
+    expect(pcr.expandedShortTarget).toBe(true);
+    expect(pcr.pcrProduct.sequence).toContain(shortExon);
+
+    // Gate 6 reconciliation promotes stale G6 warn -> pass when Stage 3 finds a clean digest
+    const staleVerification = {
+      status: 'warn',
+      passed: true,
+      failCount: 0,
+      warnCount: 1,
+      passCount: 5,
+      notEvaluatedCount: 0,
+      notApplicableCount: 0,
+      penaltyScore: 10,
+      checks: [
+        { gate: 'G1_structure_and_frame', status: 'pass' },
+        { gate: 'G6_diagnostic_gel', status: 'warn', summary: 'old warn' },
+      ],
+      diagnostics: [{ gate: 'G6_diagnostic_gel', code: 'DIAGNOSTIC_BANDS_UNRESOLVABLE', severity: 'warn' }],
+    };
+    const reconciled = CloningVerificationEngine.reconcileDiagnosticDigestGate(
+      staleVerification,
+      { enzymes: ['EcoRI', 'HindIII'], gelPercentage: 1.0, constructBandsBp: [3200, 1400], resolvable: true, distinguishesFromEmptyVector: true },
+      true
+    );
+    expect(reconciled.status).toBe('pass');
+    expect(reconciled.warnCount).toBe(0);
+    expect(reconciled.checks.find(c => c.gate === 'G6_diagnostic_gel').status).toBe('pass');
+  });
+
+  it('supports AbortSignal cancellation, progress telemetry, resumeDeliverablesOnly, baseConstructId follow-up, and batch targets[] workflow', async () => {
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+
+    // 1. AbortSignal cancels cleanly before work starts
+    const aborted = new AbortController();
+    aborted.abort(new Error('User cancelled'));
+    await expect(
+      svc.runExperimentDesignWorkflow({
+        experimentType: 'pcr',
+        targetSequence: makeDna(600, 151),
+        signal: aborted.signal,
+      })
+    ).rejects.toThrow();
+
+    // 2. Progress telemetry + resumeDeliverablesOnly + baseConstructId follow-up
+    const progressEvents = [];
+    const first = await svc.runExperimentDesignWorkflow({
+      experimentType: 'pcr',
+      targetSequence: makeDna(700, 152),
+      name: 'gene_v1',
+      executeGel: false,
+      executeOpenTab: false,
+      executeExportReport: false,
+      onProgress: ev => progressEvents.push(ev),
+    });
+    expect(first.success).toBe(true);
+    expect(progressEvents.length).toBeGreaterThan(0);
+
+    const resumed = await svc.runExperimentDesignWorkflow({
+      constructId: first.constructId,
+      resumeDeliverablesOnly: true,
+      executeGel: false,
+      executeOpenTab: false,
+      saveReportToFile: false,
+    });
+    expect(resumed.success).toBe(true);
+    expect(resumed.stages[0].stage).toBe('resume_from_artifact');
+    expect(resumed.deliverables.report.success).toBe(true);
+
+    const refined = await svc.runExperimentDesignWorkflow({
+      baseConstructId: first.constructId,
+      targetSequence: makeDna(700, 152),
+      targetTm: 63,
+      executeGel: false,
+      executeOpenTab: false,
+      executeExportReport: false,
+    });
+    expect(refined.success).toBe(true);
+    expect(refined.deltaFromBase?.baseConstructId).toBe(first.constructId);
+    expect(svc.store.get(refined.constructId).parentIds).toContain(first.constructId);
+
+    // 3. Batch targets[] workflow shares vector and produces deduplicated 96-well oligo CSV
+    const batch = await svc.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: { name: 'pBatchVec', sequence: cleanVec, topology: 'circular' },
+      method: 'nebuilder',
+      targets: [
+        { name: 'batch_g1', insert: { name: 'g1', sequence: cleanIns } },
+        { name: 'batch_g2', insert: { name: 'g2', sequence: makeCds(95, 155, ggForbidden) } },
+      ],
+      executeOpenTab: false,
+      executeExportReport: false,
+    });
+    expect(batch.success).toBe(true);
+    expect(batch.experimentType).toBe('batch');
+    expect(batch.passedCount).toBe(2);
+    expect(batch.uniqueOligoCount).toBeGreaterThanOrEqual(4);
+    expect(batch.combinedOligoSheetCsv).toContain('Well,PrimerName,Sequence_5to3');
+
+    // 4. Self-contained workflow & design tool calls do not require a genome windowId in multi-tab mode,
+    //    whereas implicit active-tab calls still require windowId.
+    expect(
+      effects.requiresWindowTarget('run_experiment_design_workflow', {
+        vectorFilePath: '/proj/pBR322.gb',
+        insertFilePath: '/proj/ECOLI.gbk',
+        insertGeneName: 'lacZ',
+      })
+    ).toBe(false);
+    expect(
+      effects.requiresWindowTarget('design_and_verify_cloning', {
+        vectorFilePath: '/proj/pBR322.gb',
+        insertSequence: cleanIns,
+      })
+    ).toBe(false);
+    expect(
+      effects.requiresWindowTarget('optimize_pcr_primers', {
+        targetSequence: makeDna(400, 161),
+      })
+    ).toBe(false);
+    expect(
+      effects.requiresWindowTarget('optimize_diagnostic_digest', {
+        constructId: first.constructId,
+      })
+    ).toBe(false);
+    expect(
+      effects.requiresWindowTarget('run_experiment_design_workflow', {
+        experimentType: 'pcr',
+        geneName: 'lacZ',
+      })
+    ).toBe(true);
+    expect(
+      effects.requiresWindowTarget('run_experiment_design_workflow', {
+        baseConstructId: first.constructId,
+      })
+    ).toBe(false);
+    expect(
+      effects.requiresWindowTarget('run_experiment_design_workflow', {
+        constructId: first.constructId,
+        resumeDeliverablesOnly: true,
+      })
+    ).toBe(false);
+
+    // 5. Incremental follow-up report includes deltaFromBase comparison table
+    const refinedWithReport = await svc.runExperimentDesignWorkflow({
+      baseConstructId: first.constructId,
+      targetSequence: makeDna(700, 152),
+      targetTm: 63,
+      executeGel: false,
+      executeOpenTab: false,
+      executeExportReport: true,
+      saveReportToFile: false,
+      openReportInTab: false,
+    });
+    expect(refinedWithReport.success).toBe(true);
+    const refinedRec = svc.store.get(refinedWithReport.constructId);
+    const refinedMd = CloningProtocolGenerator.generate({ construct: refinedRec, method: refinedRec.operation }).markdown;
+    expect(refinedMd).toContain('### Incremental Refinement Comparison vs Base Construct');
+    expect(refinedMd).toContain(first.constructId);
+  });
+
+  it('supports sequential multi-site SDM, PCR repeat-block excludeIntervals + wildType genotyping, and diagnostic digest buffer/temp scoring', () => {
+    // 1. Sequential multi-site SDM (K12A + E30Q) with automatic CDS discovery
+    const baseCds = makeCds(80, 171, []);
+    const cds = baseCds.slice(0, 33) + 'AAA' + baseCds.slice(36, 87) + 'GAA' + baseCds.slice(90);
+    const plasmid = makeDna(600, 172) + cds + makeDna(600, 173);
+    const multiSdm = ClosedLoopRefiner.runMutagenesis({
+      template: {
+        name: 'pMultiMut',
+        sequence: plasmid,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'enzymeX', start: 601, end: 600 + cds.length, strand: 1 }],
+      },
+      mutations: ['K12A', 'E30Q'],
+    });
+    expect(multiSdm.success).toBe(true);
+    expect(multiSdm.mutations).toHaveLength(2);
+    const doubledMut = multiSdm.construct.sequence + multiSdm.construct.sequence;
+    const anchor = plasmid.slice(576, 600);
+    const idx = doubledMut.indexOf(anchor);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const translated = CloningStrategyPlanner.translateDNA(
+      doubledMut.slice(idx + anchor.length, idx + anchor.length + cds.length),
+      0
+    );
+    expect(translated[11]).toBe('A');
+    expect(translated[29]).toBe('Q');
+
+    // 2. PCR excludeIntervals + wildTypeTemplate genotyping discrimination
+    const leftFlank = makeDna(300, 181);
+    const insertedCassette = makeDna(350, 182);
+    const rightFlank = makeDna(300, 183);
+    const wildTypeSeq = leftFlank + rightFlank;
+    const knockInSeq = leftFlank + insertedCassette + rightFlank;
+    const geno = ExperimentDesignEngine.optimizePcrPrimers({
+      targetSequence: knockInSeq,
+      targetName: 'knockin_locus',
+      template: { name: 'knockin', sequence: knockInSeq, topology: 'linear' },
+      wildTypeTemplate: { name: 'wt', sequence: wildTypeSeq, topology: 'linear' },
+      minProductSize: 400,
+      maxProductSize: 900,
+      excludeIntervals: [{ start: 0, end: 80 }],
+      maxIterations: 4,
+    });
+    expect(geno.success).toBe(true);
+    expect(knockInSeq.indexOf(geno.pair.forward.sequence)).toBeGreaterThanOrEqual(80);
+
+    // 3. Diagnostic digest reaction profile metadata (buffer/temp compatibility)
+    const db = CloningOperations.enzymeDatabase();
+    const compat = db.checkCompatibility('EcoRI', 'HindIII');
+    expect(compat.compatible).toBe(true);
+    expect(compat.buffer).toBe('rCutSmart');
+    const incompat = db.checkCompatibility('EcoRI', 'SmaI');
+    expect(incompat.sameTemp).toBe(false);
+    expect(incompat.warnings.length).toBeGreaterThan(0);
+
+    // 4. LLMContextService autonomous design guidance gated by design_auto & benchmark mode
+    const LLMContextService = require('../../src/renderer/modules/chat/services/LLMContextService');
+    const ctxAuto = new LLMContextService({}, {
+      isBenchmarkMode: () => false,
+      hasAutonomousDesignRoute: () => true,
+    });
+    expect(ctxAuto.getAutonomousDesignContextString()).toContain('run_experiment_design_workflow');
+    const ctxBench = new LLMContextService({}, {
+      isBenchmarkMode: () => true,
+      hasAutonomousDesignRoute: () => true,
+    });
+    expect(ctxBench.getAutonomousDesignContextString()).toBe('');
+    const ctxRisk = new LLMContextService({}, {
+      isBenchmarkMode: () => false,
+      hasAutonomousDesignRoute: () => false,
+    });
+    expect(ctxRisk.getAutonomousDesignContextString()).toBe('');
+  });
+
+  it('auto-detects vector N-terminal fusion tag frameshift, simulates single-digest linearization, merges proximal <=15 bp SDM sites, runs multi-part Pareto ranking, and streams live RuntimeReceipt progress', async () => {
+    // 1. Auto-detected vector N-terminal His6 tag frameshift (without manual fusionLeadingSeq!)
+    const hisTagOutOfFrame = 'ATGCACCACCACCACCACCAC' + 'A'; // 22 nt (+1 frameshift)
+    const pre = scrubSites(makeDna(600, 191), ggForbidden);
+    const post = scrubSites(makeDna(700, 192), ggForbidden);
+    const vecFusion = pre + hisTagOutOfFrame + post;
+    const tagStart = pre.length + 1;
+    const tagEnd = pre.length + hisTagOutOfFrame.length;
+    const insertPos = tagEnd + 1;
+    const insCds = makeCds(95, 193, ggForbidden);
+    const insProt = CloningStrategyPlanner.translateDNA(insCds, 0).replace(/\*$/, '');
+
+    const fusionRes = ClosedLoopRefiner.run({
+      vector: {
+        name: 'pHisAuto',
+        sequence: vecFusion,
+        topology: 'circular',
+        features: [{ type: 'misc_feature', name: 'His6_tag', start: tagStart, end: tagEnd, strand: 1 }],
+      },
+      insert: { name: 'fusionTarget', sequence: insCds },
+      method: 'nebuilder',
+      goal: 'fusion_n_term',
+      insertionPosition: insertPos,
+      expectedProtein: insProt,
+      maxIterations: 6,
+    });
+    expect(fusionRes.success).toBe(true);
+    expect(fusionRes.autoFusionTagDetected?.tag).toBe('His6_tag');
+    expect(fusionRes.repaired).toBe(true);
+    const tagIdx = fusionRes.construct.sequence.indexOf(hisTagOutOfFrame);
+    expect(tagIdx).toBeGreaterThanOrEqual(0);
+    const fusedProt = CloningStrategyPlanner.translateDNA(fusionRes.construct.sequence.slice(tagIdx), 0);
+    expect(fusedProt.startsWith('MHHHHHH')).toBe(true);
+    expect(fusedProt).toContain(insProt);
+
+    // 2. Single-digest vector linearization on MCS vector renders concrete digest instructions in report
+    const mcsVec =
+      scrubSites(makeDna(700, 194), ggForbidden) +
+      'GAATTC' +
+      scrubSites(makeDna(700, 195), ggForbidden);
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+    const linRes = await svc.designAndVerifyCloning({
+      vector: { name: 'pEcoLin', sequence: mcsVec, topology: 'circular' },
+      insert: { name: 'linGene', sequence: insCds },
+      method: 'nebuilder',
+      vectorPreparation: 'auto',
+    });
+    expect(linRes.success).toBe(true);
+    expect(linRes.linearizationMode).toBe('single_digest');
+    expect(linRes.linearizationEnzyme).toBeTruthy();
+    const linRec = svc.store.get(linRes.constructId);
+    const linReport = CloningProtocolGenerator.generate({ construct: linRec, method: linRec.operation });
+    expect(linReport.markdown).toContain(`digest parental vector with ${linRes.linearizationEnzyme}`);
+
+    // 3. Proximal multi-site SDM (K12A + L14G, only 6 bp apart) merges into ONE composite primer pair
+    const baseCds = makeCds(80, 196, []);
+    // codon 12 = idx 33..36 ('AAA' = K), codon 14 = idx 39..42 ('CTG' = L)
+    const proxCds = baseCds.slice(0, 33) + 'AAA' + baseCds.slice(36, 39) + 'CTG' + baseCds.slice(42);
+    const proxPlasmid = makeDna(600, 197) + proxCds + makeDna(600, 198);
+    const proxSdm = ClosedLoopRefiner.runMutagenesis({
+      template: {
+        name: 'pProxMut',
+        sequence: proxPlasmid,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'targetCds', start: 601, end: 600 + proxCds.length, strand: 1 }],
+      },
+      mutations: ['K12A', 'L14G'],
+    });
+    expect(proxSdm.success).toBe(true);
+    expect(proxSdm.mergedProximalClusters).toBe(1);
+    expect(proxSdm.reactionCount).toBe(1);
+    const proxTranslated = CloningStrategyPlanner.translateDNA(
+      proxSdm.construct.sequence.slice(600, 600 + proxCds.length),
+      0
+    );
+    expect(proxTranslated[11]).toBe('A');
+    expect(proxTranslated[13]).toBe('G');
+
+    // 4. Multi-part Pareto ranking + unifiedTaC + protocol compatibility warnings
+    const partA = makeCds(95, 199, ggForbidden);
+    const partB = makeCds(90, 200, ggForbidden);
+    const mpPareto = ClosedLoopRefiner.runMultiPartPareto({
+      vector: { name: 'pMPPareto', sequence: cleanVec, topology: 'circular' },
+      parts: [
+        { name: 'partA', sequence: partA },
+        { name: 'partB', sequence: partB },
+      ],
+      method: 'auto',
+      protocols: {
+        assembly: {
+          compatibility: { partCountRange: [1, 1], maxConstructBp: 1000 },
+        },
+      },
+    });
+    expect(mpPareto.success).toBe(true);
+    expect(mpPareto.strategySelectionSource).toBe('pareto_multi_strategy');
+    expect(Array.isArray(mpPareto.candidateComparison)).toBe(true);
+    expect(mpPareto.candidateComparison.length).toBe(3);
+    expect(Number.isFinite(mpPareto.unifiedTaC)).toBe(true);
+    expect(mpPareto.protocolCompatibilityWarnings?.length).toBeGreaterThanOrEqual(2);
+
+    // 5. RuntimeReceipt.workflowProgress records allowlisted stage/iteration telemetry & WorkflowProgressView renders it
+    const RuntimeReceipt = require('../../src/renderer/modules/chat/services/RuntimeReceipt');
+    const WorkflowProgressView = require('../../src/renderer/modules/chat/services/WorkflowProgressView');
+    const rr = new RuntimeReceipt({ turnId: 'turn_wf_1', source: 'chatbox', permissionMode: 'design_auto' });
+    rr.begin('active', 1, 'disabled', 6);
+    rr.workflowProgress({
+      stage: 'design_and_optimize',
+      method: 'nebuilder',
+      iteration: 2,
+      maxIterations: 6,
+      secretRawSeq: 'ATGCGATCG', // must be ignored/stripped!
+    });
+    const snap = rr.snapshot();
+    expect(snap.workflowProgress.stage).toBe('design_and_optimize');
+    expect(snap.workflowProgress.method).toBe('nebuilder');
+    expect(snap.workflowProgress.iteration).toBe(2);
+    expect(snap.workflowProgress.secretRawSeq).toBeUndefined();
+
+    const copyPanel = WorkflowProgressView.createCopyPanel(snap);
+    expect(copyPanel.textContent).toContain('Workflow stage');
+    expect(copyPanel.textContent).toContain('design_and_optimize · nebuilder · iter 2/6');
+  });
+
+  it('produces combined multi-construct gel SVG + batch summary Markdown, supports batch DesignTaskEvidence receipts, and executes one-pot 3-site seamless assembly SDM', async () => {
+    const DesignTaskEvidence = require('../../src/renderer/modules/chat/services/DesignTaskEvidence');
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+
+    // 1. Batch campaign generates combined multi-construct gel SVG + batch summary Markdown + valid DesignTaskEvidence
+    const batch = await svc.runExperimentDesignWorkflow({
+      experimentType: 'cloning',
+      vector: { name: 'pBatchDeep', sequence: cleanVec, topology: 'circular' },
+      method: 'nebuilder',
+      targets: [
+        { name: 'batch_alpha', insert: { name: 'alpha', sequence: cleanIns } },
+        { name: 'batch_beta', insert: { name: 'beta', sequence: makeCds(95, 211, ggForbidden) } },
+      ],
+      executeOpenTab: false,
+      executeExportReport: false,
+    });
+    expect(batch.success).toBe(true);
+    expect(batch.combinedGelSvg).toContain('<svg');
+    expect(batch.batchSummaryMarkdown).toContain('# Batch Autonomous Experiment Design Summary');
+    expect(batch.batchSummaryMarkdown).toContain('batch_alpha');
+    expect(batch.batchSummaryMarkdown).toContain('batch_beta');
+    expect(batch.batchSummaryMarkdown).toContain('Deduplicated 96-Well Plate Oligo Order Sheet');
+
+    const batchEvidence = DesignTaskEvidence.read('run_experiment_design_workflow', { success: true, result: batch });
+    expect(batchEvidence).toBeTruthy();
+    expect(batchEvidence.effects).toEqual(expect.arrayContaining(['design', 'verification', 'report']));
+    // Failed/partial batch must be rejected by DesignTaskEvidence
+    expect(
+      DesignTaskEvidence.read('run_experiment_design_workflow', {
+        success: false,
+        result: { ...batch, success: false, passedCount: 1 },
+      })
+    ).toBeNull();
+
+    // 2. One-pot 3-site seamless assembly SDM introduces 3 distant mutations in ONE NEBuilder reaction
+    const longCdsBase = makeCds(110, 215, []);
+    // codon 12 = 33..36 ('AAA' = K), codon 50 = 147..150 ('GAA' = E), codon 90 = 267..270 ('GAT' = D)
+    const longCds =
+      longCdsBase.slice(0, 33) +
+      'AAA' +
+      longCdsBase.slice(36, 147) +
+      'GAA' +
+      longCdsBase.slice(150, 267) +
+      'GAT' +
+      longCdsBase.slice(270);
+    const plasmid3 = makeDna(700, 216) + longCds + makeDna(700, 217);
+
+    const onePot = await svc.designAndVerifyCloning({
+      vector: {
+        name: 'pTripleMut',
+        sequence: plasmid3,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'tripleEnzyme', start: 701, end: 700 + longCds.length, strand: 1 }],
+      },
+      method: 'mutagenesis',
+      mutations: ['K12A', 'E50Q', 'D90N'],
+      multiSiteStrategy: 'auto', // auto-selects one-pot seamless assembly for >=3 distant sites!
+    });
+    expect(onePot.success).toBe(true);
+    expect(onePot.multiSiteStrategy).toBe('seamless_assembly');
+    expect(onePot.onePotFragmentCount).toBe(3);
+    expect(onePot.exactMutantMatch).toBe(true);
+    const savedTriple = svc.store.get(onePot.constructId);
+    expect(savedTriple.primers.length).toBe(6); // 3 PCR fragment pairs = 6 primers
+    const tripleProt = CloningStrategyPlanner.translateDNA(
+      savedTriple.sequence.slice(700, 700 + longCds.length),
+      0
+    );
+    expect(tripleProt[11]).toBe('A');
+    expect(tripleProt[49]).toBe('Q');
+    expect(tripleProt[89]).toBe('N');
+  });
+});

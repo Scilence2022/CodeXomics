@@ -314,6 +314,161 @@ class CloningStrategyPlanner {
   }
 
   /**
+   * ProtocolConstraintAdapter: compile all relevant designConstraints &
+   * compatibility metadata from resolved commercial kit protocols into one
+   * deterministic parameter bundle for solvers and verification gates.
+   */
+  static deriveProtocolDesignConstraints(protocols = null) {
+    const pcrDC = protocols?.pcr?.designConstraints || {};
+    const asmDC = protocols?.assembly?.designConstraints || {};
+    const digDC = protocols?.digest?.designConstraints || {};
+    const mutDC = protocols?.mutagenesis?.designConstraints || {};
+    const asmCompat = protocols?.assembly?.compatibility || {};
+    const digCompat = protocols?.digest?.compatibility || {};
+    const mutCompat = protocols?.mutagenesis?.compatibility || {};
+
+    const num = v => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+
+    const tmRaw = pcrDC.tmConditions || asmDC.tmConditions || {};
+    const tmConditions = {};
+    if (num(tmRaw.naConcentration) !== null) tmConditions.naConcentration = num(tmRaw.naConcentration);
+    if (num(tmRaw.mgConcentration) !== null) tmConditions.mgConcentration = num(tmRaw.mgConcentration);
+    if (num(tmRaw.dntpConcentration) !== null) tmConditions.dntpConcentration = num(tmRaw.dntpConcentration);
+    if (num(tmRaw.primerConcentration) !== null) tmConditions.primerConcentration = num(tmRaw.primerConcentration);
+
+    const compatibleDigestEnzymes = Array.isArray(digCompat.compatibleEnzymes)
+      ? [...new Set(digCompat.compatibleEnzymes.map(e => this._normalizeEnzymeBaseName(e)).filter(Boolean))]
+      : [];
+
+    const overlapMin = num(asmDC.overlapLength?.min) ?? 15;
+    const overlapMax = num(asmDC.overlapLength?.max) ?? 40;
+    const overlapRecommended = num(asmDC.overlapLength?.recommended) ?? 24;
+    const overlapMultiPartRecommended = num(asmDC.overlapLength?.multiPartRecommended) ?? overlapRecommended;
+
+    const maxTmDiffC =
+      num(pcrDC.primer?.maxTmDiffC) ??
+      num(asmDC.primer?.maxTmDiffC) ??
+      num(digDC.primer?.maxTmDiffC) ??
+      num(mutDC.primer?.maxTmDiffC) ??
+      null;
+
+    return {
+      tmConditions: Object.keys(tmConditions).length ? tmConditions : null,
+      primer: {
+        targetTmC: num(pcrDC.primer?.targetTmC) ?? num(asmDC.primer?.targetTmC) ?? num(digDC.primer?.targetTmC) ?? 60.0,
+        minAnnealingLength: num(pcrDC.primer?.minAnnealingLength) ?? num(asmDC.primer?.minAnnealingLength) ?? 18,
+        maxAnnealingLength: num(pcrDC.primer?.maxAnnealingLength) ?? num(asmDC.primer?.maxAnnealingLength) ?? 28,
+        maxTmDiffC,
+        clampBases: num(digDC.primer?.clampBases) ?? num(asmDC.primer?.clampBases) ?? null,
+      },
+      mutagenesis: {
+        primerStyle: mutDC.primerStyle || null,
+        targetTmC: num(mutDC.primer?.targetTmC) ?? null,
+        minAnnealingLength: num(mutDC.primer?.minAnnealingLength) ?? null,
+        maxAnnealingLength: num(mutDC.primer?.maxAnnealingLength) ?? null,
+        maxTmDiffC: num(mutDC.primer?.maxTmDiffC) ?? null,
+        maxConstructBp: num(mutCompat.maxConstructBp) ?? null,
+      },
+      overlap: {
+        min: Math.max(12, overlapMin),
+        max: Math.max(overlapMin, Math.min(50, overlapMax)),
+        recommended: overlapRecommended,
+        multiPartRecommended: overlapMultiPartRecommended,
+      },
+      digest: {
+        bufferName: digCompat.bufferName || null,
+        compatibleEnzymes: compatibleDigestEnzymes,
+      },
+      assembly: {
+        partCountRange: Array.isArray(asmCompat.partCountRange) ? asmCompat.partCountRange.map(Number) : null,
+        maxConstructBp: num(asmCompat.maxConstructBp) ?? null,
+      },
+    };
+  }
+
+  /**
+   * Pick a biologically safe 1-bp or 2-bp frame pad avoiding stop codons,
+   * forbidden restriction motifs, and homopolymers while favoring neutral
+   * flexible amino acids (Gly / Ser / Ala).
+   */
+  static chooseSmartFramePad(padBp, { beforeSeq = '', afterSeq = '', forbiddenMotifs = [] } = {}) {
+    const n = Math.floor(Number(padBp) || 0);
+    if (n !== 1 && n !== 2) return '';
+    const bases = ['G', 'C', 'A', 'T'];
+    const candidates = n === 1 ? bases : bases.flatMap(a => bases.map(b => a + b));
+    const neutralAA = new Set(['G', 'A', 'S', 'T', 'V', 'L']);
+    const before = String(beforeSeq || '').toUpperCase().slice(-6);
+    const after = String(afterSeq || '').toUpperCase().slice(0, 6);
+    const motifs = (Array.isArray(forbiddenMotifs) ? forbiddenMotifs : []).map(m => String(m || '').toUpperCase()).filter(Boolean);
+
+    let best = null;
+    for (const pad of candidates) {
+      const ctx = before + pad + after;
+      let score = 0;
+      if (motifs.some(m => ctx.includes(m))) score += 100;
+      if (/([ACGT])\1{3,}/.test(ctx)) score += 15;
+      // Inspect newly formed triplet spanning the junction
+      const tail = (before.slice(-((3 - n) % 3)) + pad + after).slice(0, 3);
+      if (tail.length === 3) {
+        const aa = this.CODON_TABLE[tail];
+        if (aa === '*') score += 200;
+        else if (neutralAA.has(aa)) score -= 5;
+      }
+      // Prefer balanced GC over AT-only
+      if (pad === 'G' || pad === 'GG' || pad === 'GC') score -= 1;
+      if (!best || score < best.score) best = { pad, score };
+    }
+    return best?.pad || (n === 1 ? 'G' : 'GG');
+  }
+
+  /**
+   * Inspect vector annotations surrounding `insertionPosition` to detect
+   * adjacent fusion tags (His/GST/FLAG/GFP/MBP/SUMO) and promoters/RBS.
+   */
+  static detectVectorFusionContext(vectorSeq, features = [], insertionPosition = 1) {
+    const seq = String(vectorSeq || '').toUpperCase();
+    const n = seq.length;
+    if (!n || !Array.isArray(features) || !features.length) return null;
+    const pos = Math.max(1, Math.min(n, Math.floor(Number(insertionPosition) || 1)));
+    const tagPattern = /(?:^|[^a-z0-9])(his6?|6xhis|gst|flag|gfp|egfp|mcherry|mbp|sumo|myc|ha|strep|trx|v5|tag|lacz)(?:$|[^a-z0-9])/i;
+
+    const nearby = { upstreamTags: [], downstreamTags: [], promoters: [] };
+    for (const f of features) {
+      const s = Number(f?.start);
+      const e = Number(f?.end);
+      if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
+      const label = `${f.type || ''} ${f.name || ''} ${f.qualifiers?.product || ''} ${f.qualifiers?.note || ''}`;
+      if (/promoter/i.test(f.type || '') || /promoter/i.test(f.name || '')) {
+        const dist = pos - e;
+        if (dist >= -20 && dist <= 300) nearby.promoters.push({ name: f.name || 'promoter', start: s, end: e, distanceBp: dist });
+      }
+      if (tagPattern.test(label)) {
+        const upDist = pos - e;
+        const downDist = s - pos;
+        if (upDist >= 0 && upDist <= 90) {
+          nearby.upstreamTags.push({
+            name: f.name || f.type,
+            start: s,
+            end: e,
+            distanceBp: upDist,
+            sequence: seq.slice(Math.max(0, s - 1), Math.min(n, e)),
+          });
+        } else if (downDist >= 0 && downDist <= 90) {
+          nearby.downstreamTags.push({
+            name: f.name || f.type,
+            start: s,
+            end: e,
+            distanceBp: downDist,
+            sequence: seq.slice(Math.max(0, s - 1), Math.min(n, e)),
+          });
+        }
+      }
+    }
+    if (!nearby.upstreamTags.length && !nearby.downstreamTags.length && !nearby.promoters.length) return null;
+    return nearby;
+  }
+
+  /**
    * Plan and rank cloning strategies for inserting `insert` into `vector`.
    */
   static planStrategy({
@@ -340,6 +495,9 @@ class CloningStrategyPlanner {
     });
 
     const pinned = this.deriveProtocolStrategyConstraint(protocols);
+    const protoConstraints = this.deriveProtocolDesignConstraints(protocols);
+    const compatEnzymeSet = new Set(protoConstraints.digest.compatibleEnzymes.map(e => e.toLowerCase()));
+    const estConstructBp = vecSeq.length + insSeq.length;
     const hasExplicitPreferred = Array.isArray(preferredMethods) && preferredMethods.length > 0;
     const allow = method => !hasExplicitPreferred || preferredMethods.includes(method);
     const strategies = [];
@@ -367,15 +525,29 @@ class CloningStrategyPlanner {
           const selfCompat = Cloning.endsPair(backbone.rightEnd, backbone.leftEnd).compatible;
           if (selfCompat) continue;
 
+          const compat = typeof db.assessDoubleDigestCompatibility === 'function'
+            ? db.assessDoubleDigestCompatibility(e1.name, e2.name)
+            : { compatible: true, warnings: [] };
+          const bothInProtocolList =
+            compatEnzymeSet.size > 0 &&
+            compatEnzymeSet.has(e1.name.toLowerCase()) &&
+            compatEnzymeSet.has(e2.name.toLowerCase());
+
           let score = 85;
           if (bothSticky) score += 10;
           if (minArc <= 250) score += 5; // inside compact MCS
+          if (compat.compatible) score += 4;
+          else score -= 12;
+          if (bothInProtocolList) score += 4;
           pairs.push({
             enzymes: [e1.name, e2.name],
             positions: [e1.cutPosition, e2.cutPosition],
             stufferLength: minArc,
             directional: true,
             bothSticky,
+            bufferCompatible: compat.compatible,
+            buffer: compat.buffer,
+            tempC: compat.tempC,
             score,
           });
         }
@@ -422,8 +594,9 @@ class CloningStrategyPlanner {
       }
       const methodLabel =
         method === 'in_fusion' ? 'In-Fusion' : method === 'gibson' ? 'Gibson' : 'NEBuilder HiFi';
+      const hasNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
       const anchorPos =
-        Number.isFinite(Number(insertionSite))
+        hasNum(insertionSite)
           ? Number(insertionSite)
           : vectorProfile.mcsRegion
             ? Math.round((vectorProfile.mcsRegion.start + vectorProfile.mcsRegion.end) / 2)
@@ -437,13 +610,16 @@ class CloningStrategyPlanner {
         !asmProto?.compatibility?.cloningMethods?.length ||
         asmProto.compatibility.cloningMethods.some(m => this.SEAMLESS_METHODS.includes(String(m).toLowerCase()));
       const recOverlap =
-        asmSupportsSeamless && Number.isFinite(Number(asmProto?.designConstraints?.overlapLength?.recommended))
+        asmSupportsSeamless && hasNum(asmProto?.designConstraints?.overlapLength?.recommended)
           ? Number(asmProto.designConstraints.overlapLength.recommended)
           : method === 'in_fusion'
             ? 15
             : 24;
       const shortInsertPenalty = insSeq.length < 200 ? 15 : 0;
-      const score = 92 - shortInsertPenalty;
+      const exceedsMaxBp =
+        Number.isFinite(protoConstraints.assembly.maxConstructBp) &&
+        estConstructBp > protoConstraints.assembly.maxConstructBp;
+      const score = 92 - shortInsertPenalty - (exceedsMaxBp ? 12 : 0);
       strategies.push({
         method,
         compatibleSeamlessMethods: [...this.SEAMLESS_METHODS],
@@ -456,6 +632,11 @@ class CloningStrategyPlanner {
         directional: true,
         scarless: true,
         requiresDomestication: false,
+        ...(exceedsMaxBp
+          ? {
+              protocolLimitWarning: `Estimated construct (${estConstructBp} bp) exceeds ${asmProto?.name || methodLabel} recommended limit (${protoConstraints.assembly.maxConstructBp} bp).`,
+            }
+          : {}),
         rationale:
           `Scarless directional ${methodLabel} seamless assembly at vector position ${anchorPos} (${recOverlap} bp overlaps)` +
           (linearizeEnzyme
@@ -477,6 +658,8 @@ class CloningStrategyPlanner {
           preferredGgEnzyme && item.name.toLowerCase() === preferredGgEnzyme.toLowerCase()
         );
         if (!feasible && insertCuts.length > 3 && !isPreferredEnzyme) continue;
+        const geom = Cloning.resolveTypeIIsGeometry(item.name, db);
+        const overhangs = Cloning.getHighFidelityOverhangs(geom.overhangLen, 2);
         let score = 88;
         if (vecCuts === 2) score += 6; // ready-made Golden Gate acceptor
         else if (vecCuts > 2) score -= 25;
@@ -486,7 +669,9 @@ class CloningStrategyPlanner {
           vectorSites: vecCuts,
           insertInternalSites: insertCuts.length,
           needsDomestication,
-          overhangs: Cloning.HIGH_FIDELITY_4BP_OVERHANGS.slice(0, 2),
+          overhangs,
+          overhangLength: geom.overhangLen,
+          spacerLength: geom.spacerLen,
           score,
           isPreferredEnzyme,
         });
@@ -897,8 +1082,15 @@ class CloningStrategyPlanner {
   /**
    * Resolve an amino-acid mutation shorthand (e.g. "K42A", "M1V", "D105*")
    * against a CDS interval to exact 1-based nucleotide coordinates and host-preferred codon.
+   *
+   * When `cdsStart`/`cdsEnd` are omitted and `features` are provided, automatically
+   * locates the annotated CDS matching `geneName` (or uniquely matching the residue
+   * at `codonNum`).
    */
-  static resolveAminoAcidMutation(sequence, { aaMutation, cdsStart = 1, cdsEnd = null, strand = 1, host = 'ecoli' } = {}) {
+  static resolveAminoAcidMutation(
+    sequence,
+    { aaMutation, cdsStart = null, cdsEnd = null, strand = null, features = null, geneName = null, host = 'ecoli' } = {}
+  ) {
     const match = /^\s*([A-Z*])(\d+)([A-Z*])\s*$/i.exec(String(aaMutation || ''));
     if (!match) {
       throw new Error(`Invalid amino-acid mutation "${aaMutation}". Expected format like "K42A" or "D105*".`);
@@ -912,9 +1104,55 @@ class CloningStrategyPlanner {
 
     const Cloning = this._getCloning();
     const seq = Cloning.cleanSequence(sequence, 'Template');
-    const s1 = Math.max(1, Number(cdsStart) || 1);
-    const e1 = Math.min(seq.length, Number(cdsEnd) || seq.length);
-    const isRev = strand === -1 || strand === '-';
+
+    let resolvedStart = Number.isFinite(Number(cdsStart)) && Number(cdsStart) >= 1 ? Math.floor(Number(cdsStart)) : null;
+    let resolvedEnd = Number.isFinite(Number(cdsEnd)) && Number(cdsEnd) >= 1 ? Math.floor(Number(cdsEnd)) : null;
+    let resolvedStrand = strand === -1 || strand === '-' ? -1 : strand === 1 || strand === '+' ? 1 : null;
+    let resolvedCdsName = geneName || null;
+
+    if ((resolvedStart === null || resolvedEnd === null) && Array.isArray(features) && features.length > 0) {
+      const cdsFeatures = features
+        .filter(f => String(f?.type || '').toUpperCase() === 'CDS' && !(f?.qualifiers && Object.prototype.hasOwnProperty.call(f.qualifiers, 'pseudo')))
+        .map((f, idx) => ({
+          name: f.name || f.qualifiers?.gene || f.qualifiers?.locus_tag || `CDS_${idx + 1}`,
+          start: Math.max(1, Math.floor(Number(f.start) || 1)),
+          end: Math.min(seq.length, Math.floor(Number(f.end) || seq.length)),
+          strand: f.strand === -1 || f.strand === '-' ? -1 : 1,
+        }))
+        .filter(f => f.end - f.start + 1 >= codonNum * 3);
+
+      const namedPool = geneName
+        ? cdsFeatures.filter(f => f.name.toLowerCase() === String(geneName).trim().toLowerCase())
+        : cdsFeatures;
+      const searchPool = namedPool.length ? namedPool : cdsFeatures;
+
+      const matchedCds = searchPool.filter(f => {
+        const raw = seq.slice(f.start - 1, f.end);
+        const coding = f.strand === -1 ? Cloning.reverseComplement(raw) : raw;
+        const codon = coding.slice((codonNum - 1) * 3, codonNum * 3);
+        return this.CODON_TABLE[codon] === expectedFrom;
+      });
+
+      if (matchedCds.length === 1) {
+        resolvedStart = matchedCds[0].start;
+        resolvedEnd = matchedCds[0].end;
+        resolvedStrand = matchedCds[0].strand;
+        resolvedCdsName = matchedCds[0].name;
+      } else if (matchedCds.length > 1) {
+        throw new Error(
+          `Ambiguous mutation "${aaMutation}": multiple annotated CDS features match ${expectedFrom}${codonNum} (${matchedCds.map(c => c.name).join(', ')}). Specify geneName or cdsStart/cdsEnd.`
+        );
+      } else if (namedPool.length === 1) {
+        resolvedStart = namedPool[0].start;
+        resolvedEnd = namedPool[0].end;
+        resolvedStrand = namedPool[0].strand;
+        resolvedCdsName = namedPool[0].name;
+      }
+    }
+
+    const s1 = Math.max(1, resolvedStart || 1);
+    const e1 = Math.min(seq.length, resolvedEnd || seq.length);
+    const isRev = resolvedStrand === -1;
     const cds = isRev ? Cloning.reverseComplement(seq.slice(s1 - 1, e1)) : seq.slice(s1 - 1, e1);
 
     const codonOffset0 = (codonNum - 1) * 3;
@@ -943,6 +1181,9 @@ class CloningStrategyPlanner {
 
     return {
       aaMutation: `${expectedFrom}${codonNum}${targetTo}`,
+      ...(resolvedCdsName ? { cdsName: resolvedCdsName } : {}),
+      cdsStart: s1,
+      cdsEnd: e1,
       codonIndex: codonNum,
       oldCodon,
       newCodon,
@@ -953,6 +1194,76 @@ class CloningStrategyPlanner {
       replacement: genomicReplacement,
       strand: isRev ? -1 : 1,
     };
+  }
+
+  /**
+   * Enumerate all synonymous replacement codon candidates for an amino-acid
+   * mutation and detect whether any candidate creates or eliminates a common
+   * diagnostic restriction site (silent screening site optimization).
+   */
+  static resolveAminoAcidMutationCandidates(
+    sequence,
+    { aaMutation, cdsStart = null, cdsEnd = null, strand = null, features = null, geneName = null, host = 'ecoli', database = null } = {}
+  ) {
+    const base = this.resolveAminoAcidMutation(sequence, {
+      aaMutation,
+      cdsStart,
+      cdsEnd,
+      strand,
+      features,
+      geneName,
+      host,
+    });
+    const Cloning = this._getCloning();
+    const db = database || Cloning.enzymeDatabase();
+    const seq = Cloning.cleanSequence(sequence, 'Template');
+    const prefs = this.HOST_CODON_PREFERENCE[String(host || 'ecoli').toLowerCase()] || this.HOST_CODON_PREFERENCE.ecoli;
+    const synonyms = (prefs[base.toAA] || []).filter(c => c !== base.oldCodon);
+    const isRev = base.strand === -1;
+    const pos0 = base.position - 1;
+    const hamming = (a, b) => (a[0] !== b[0] ? 1 : 0) + (a[1] !== b[1] ? 1 : 0) + (a[2] !== b[2] ? 1 : 0);
+
+    // Baseline cut counts for common cloning enzymes
+    const baseCuts = new Map();
+    for (const enzName of this.COMMON_CLONING_ENZYMES) {
+      if (!db.get(enzName)) continue;
+      baseCuts.set(enzName, Cloning.findCuts(seq, [enzName], db, { topology: 'circular' }).length);
+    }
+
+    const ranked = synonyms.map((codon, prefRank) => {
+      const genomicReplacement = isRev ? Cloning.reverseComplement(codon) : codon;
+      const mutantSeq = seq.slice(0, pos0) + genomicReplacement + seq.slice(pos0 + 3);
+      let screeningSite = null;
+      for (const [enzName, beforeCount] of baseCuts.entries()) {
+        const afterCount = Cloning.findCuts(mutantSeq, [enzName], db, { topology: 'circular' }).length;
+        if (afterCount !== beforeCount && afterCount <= 3 && beforeCount <= 3) {
+          screeningSite = {
+            enzyme: enzName,
+            change: afterCount > beforeCount ? 'gained' : 'lost',
+            beforeCount,
+            afterCount,
+          };
+          break;
+        }
+      }
+      const dist = hamming(base.oldCodon, codon);
+      return {
+        ...base,
+        newCodon: codon,
+        replacement: genomicReplacement,
+        hammingDistance: dist,
+        codonPreferenceRank: prefRank,
+        screeningSite,
+      };
+    });
+
+    ranked.sort((a, b) => {
+      const aScreen = a.screeningSite ? 0 : 1;
+      const bScreen = b.screeningSite ? 0 : 1;
+      if (aScreen !== bScreen) return aScreen - bScreen;
+      return a.hammingDistance - b.hammingDistance || a.codonPreferenceRank - b.codonPreferenceRank;
+    });
+    return ranked;
   }
 
   /**
