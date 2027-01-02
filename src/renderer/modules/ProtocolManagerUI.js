@@ -31,8 +31,6 @@ class ProtocolManagerUI {
     this.pdfImportItems = [];
     this.pdfImportIndex = 0;
     this.pendingAction = null;
-    this._llmConfigManager = null;
-    this._llmInitPromise = null;
     this.calcInputs = {
       reactions: 4,
       overagePercent: 10,
@@ -1214,27 +1212,6 @@ class ProtocolManagerUI {
     );
   }
 
-  async _ensureHeadlessLlm() {
-    if (this._llmConfigManager) return this._llmConfigManager;
-    if (typeof window === 'undefined' || !window.LLMConfigManager) return null;
-    if (!this._llmInitPromise) {
-      this._llmInitPromise = (async () => {
-        const cfg = window.ConfigManager ? new window.ConfigManager() : null;
-        if (cfg?.waitForInitialization) await cfg.waitForInitialization();
-        else if (cfg?.waitForInit) await cfg.waitForInit();
-        const llm = new window.LLMConfigManager(null, cfg);
-        if (llm.waitForInitialization) await llm.waitForInitialization();
-        this._llmConfigManager = llm;
-        return llm;
-      })().catch(error => {
-        this._llmInitPromise = null;
-        console.warn('[Protocol Manager] Headless LLM initialization failed:', error);
-        return null;
-      });
-    }
-    return this._llmInitPromise;
-  }
-
   async runAiExtractForCurrentPdf() {
     const item = this.pdfImportItems[this.pdfImportIndex];
     const Parser = typeof window !== 'undefined' ? window.ProtocolPdfParser : null;
@@ -1247,31 +1224,18 @@ class ProtocolManagerUI {
     this.setStatus(this.copy('Running AI deep extraction on {{file}}…', { file: item.fileName }));
 
     try {
-      const llm = await this._ensureHeadlessLlm();
-      if (!llm || !llm.isConfigured?.()) {
-        item.aiBusy = false;
+      const result = await this.api.extractProtocolWithAI({
+        text: item.rawTextExcerpt,
+        draft: item.draft || {},
+        fileName: item.fileName,
+      });
+      if (!result.configured) {
         item.aiError = this.copy('No LLM provider is configured. Configure an AI model in Settings, or edit the auto-detected fields directly.');
-        this.renderPdfImportWorkbench();
         this.setStatus(item.aiError);
         return;
       }
 
-      const messages = Parser.buildAiProtocolExtractionMessages(item.rawTextExcerpt, item.draft || {}, item.fileName);
-      const reply = await llm.sendMessageWithHistory(messages, null, null, {
-        nativeFunctionCalling: false,
-        constrainedToolOutput: false,
-        disableStreaming: true,
-        temperatureOverride: 0.1,
-        maxOutputTokensOverride: 3000,
-      });
-
-      const rawText =
-        typeof llm.extractProviderText === 'function'
-          ? llm.extractProviderText(typeof reply === 'string' ? reply : reply?.content)
-          : typeof reply === 'string'
-            ? reply
-            : String(reply?.content || '');
-
+      const rawText = result.text;
       const existingIds = Object.keys(this.snapshot?.protocolsById || {});
       const merged = Parser.mergeAiExtractedProtocol(item.draft || {}, rawText, { existingIds });
       if (!merged.success || !merged.protocol) {

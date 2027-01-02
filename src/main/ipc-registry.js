@@ -9,6 +9,7 @@ function registerRegistryIpcHandlers({
   skillRegistryService,
   broadcastSkillRegistryUpdated,
   protocolRegistryService,
+  loadProtocolSettings,
   broadcastProtocolRegistryUpdated,
   dialog,
   shell,
@@ -188,6 +189,26 @@ function registerRegistryIpcHandlers({
 
   // --- Protocol Registry IPC handlers ---
   if (protocolRegistryService) {
+    ipcMain.handle('protocol-registry:ai-extract', async (event, input) => {
+      const { isMainFrameAtFile } = require('./security-utils');
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'protocol-manager.html'))) {
+        throw new Error('Untrusted Protocol Manager sender');
+      }
+      const { config, diagnostics = [] } = await loadProtocolSettings(event.sender);
+      if (diagnostics.some(({ section }) => section === 'llm' || section === 'chatboxSettings')) {
+        throw new Error('Could not load ChatBox model settings. Check Settings and try again.');
+      }
+      const { extractWithChatBoxModel } = require('./protocol-chat-model');
+      try {
+        return await extractWithChatBoxModel(config, input);
+      } catch (error) {
+        // Provider error bodies can echo credentials or request content.
+        if (error.isTimeout) throw new Error('ChatBox model request timed out.');
+        const status = Number.isInteger(error.status) ? ` (HTTP ${error.status})` : '';
+        throw new Error(`ChatBox model request failed${status}. Check the selected model and provider settings.`);
+      }
+    });
+
     ipcMain.handle('protocol-registry:get-snapshot', async () => {
       return await protocolRegistryService.getSnapshot();
     });
