@@ -1260,6 +1260,7 @@ class ExperimentDesignEngine {
             openPlasmidView: params.openPlasmidView !== undefined ? Boolean(params.openPlasmidView) : isCircular,
             newTab: params.newTab !== false,
             openSourceFiles: params.openSourceFiles !== false,
+            savePrimers: executeSavePrimers,
           });
           deliverables.constructTab = tabRes;
           return {
@@ -1272,38 +1273,158 @@ class ExperimentDesignEngine {
       });
     }
 
-    // Stage 6: Save Designed PCR Primers to Source Genome Track (best-effort for loaded genome)
-    if (executeSavePrimers && experimentType === 'pcr' && designOutcome?.primers && chat?.services?.primer) {
-      await runStage('save_primers', async () => {
-        const primerSvc = chat.services.primer;
-        const targetMeta = designOutcome.target || {};
-        const chr = targetMeta.chromosome || params.chromosome || null;
-        if (!chr || !cloningService.app?.currentSequence?.[chr]) {
-          return { skipped: true, summary: 'Source genome not loaded in active tab; primers attached to amplicon artifact' };
+    // Collect all designed primers produced by this workflow for Stage 6 and delivery verification
+    const collectDesignedPrimers = () => {
+      if (experimentType === 'diagnostic_digest') return [];
+      const fromRecord = (constructRecord?.primers || []).filter(p => p?.sequence);
+      if (fromRecord.length) return fromRecord;
+      const collected = [];
+      const pushSide = (entry, role, fallbackName) => {
+        if (!entry?.sequence) return;
+        collected.push({
+          role: entry.role || role,
+          name: entry.suggestedName || entry.name || fallbackName,
+          sequence: entry.sequence,
+          fivePrimeTail: entry.fivePrimeTail || '',
+          tm: entry.tm,
+          gcContent: entry.gcContent,
+          genomicStart: entry.genomicStart,
+          genomicEnd: entry.genomicEnd,
+          strand: entry.strand,
+        });
+      };
+      const baseName = designOutcome?.constructName || constructRecord?.name || experimentType;
+      if (designOutcome?.vectorPrimers) {
+        pushSide(designOutcome.vectorPrimers.forward, 'vector_forward', `${baseName}_vec_F`);
+        pushSide(designOutcome.vectorPrimers.reverse, 'vector_reverse', `${baseName}_vec_R`);
+      }
+      if (Array.isArray(designOutcome?.partPrimers)) {
+        for (const pp of designOutcome.partPrimers) {
+          pushSide(pp?.forward, 'forward', `${pp?.part || baseName}_F`);
+          pushSide(pp?.reverse, 'reverse', `${pp?.part || baseName}_R`);
         }
-        const saved = [];
-        for (const side of ['forward', 'reverse']) {
-          const p = designOutcome.primers[side];
-          if (!p?.sequence || !Number.isFinite(p.genomicStart) || !Number.isFinite(p.genomicEnd)) continue;
-          try {
-            const res = await primerSvc.savePrimer({
-              name: p.suggestedName || p.name || `${designOutcome.constructName}_${side === 'forward' ? 'F' : 'R'}`,
-              chromosome: chr,
-              start: p.genomicStart,
-              end: p.genomicEnd,
-              strand: p.strand || (side === 'forward' ? 1 : -1),
-              sequence: p.sequence,
-              description: `Autonomous PCR (${workflowId}, Tm ${p.tm ?? '?'}°C, GC ${p.gcContent ?? '?'}%)`,
-              onNameConflict: 'rename',
-            });
-            saved.push({ side, name: res?.savedName || res?.primer?.name || p.name, success: res?.success !== false });
-          } catch (err) {
-            saved.push({ side, name: p.name, success: false, error: err.message });
+      }
+      if (Array.isArray(designOutcome?.primers)) {
+        for (const p of designOutcome.primers) {
+          pushSide(p, p?.role || 'primer', `${baseName}_${p?.role || 'primer'}`);
+        }
+      } else if (designOutcome?.primers) {
+        pushSide(designOutcome.primers.forward, 'forward', `${baseName}_F`);
+        pushSide(designOutcome.primers.reverse, 'reverse', `${baseName}_R`);
+      }
+      return collected;
+    };
+    const designedPrimers = collectDesignedPrimers();
+
+    // Stage 6: Save Designed Primers (source genome track, opened construct tab, or primer library)
+    if (executeSavePrimers && designedPrimers.length > 0) {
+      await runStage('save_primers', async () => {
+        if (experimentType === 'pcr' && designOutcome?.primers && chat?.services?.primer) {
+          const primerSvc = chat.services.primer;
+          const targetMeta = designOutcome.target || {};
+          const chr = targetMeta.chromosome || params.chromosome || null;
+          if (chr && cloningService.app?.currentSequence?.[chr]) {
+            const saved = [];
+            for (const side of ['forward', 'reverse']) {
+              const p = designOutcome.primers[side];
+              if (!p?.sequence || !Number.isFinite(p.genomicStart) || !Number.isFinite(p.genomicEnd)) continue;
+              const requestedName =
+                p.suggestedName || p.name || `${designOutcome.constructName}_${side === 'forward' ? 'F' : 'R'}`;
+              try {
+                const res = await primerSvc.savePrimer({
+                  name: requestedName,
+                  chromosome: chr,
+                  start: p.genomicStart,
+                  end: p.genomicEnd,
+                  strand: p.strand || (side === 'forward' ? 1 : -1),
+                  sequence: p.sequence,
+                  description: `Autonomous PCR (${workflowId}, Tm ${p.tm ?? '?'}°C, GC ${p.gcContent ?? '?'}%)`,
+                  onNameConflict: 'rename',
+                });
+                saved.push({
+                  side,
+                  role: side,
+                  name: res?.savedName || res?.primer?.name || requestedName,
+                  success: res?.success !== false,
+                  target: 'source_genome_track',
+                  chromosome: chr,
+                  ...(res?.success === false && res?.error ? { error: res.error } : {}),
+                });
+              } catch (err) {
+                saved.push({
+                  side,
+                  role: side,
+                  name: requestedName,
+                  success: false,
+                  target: 'source_genome_track',
+                  chromosome: chr,
+                  error: err.message,
+                });
+              }
+            }
+            if (saved.length) {
+              deliverables.savedPrimers = saved;
+              const ok = saved.filter(s => s.success).length;
+              return { summary: `Saved ${ok}/${saved.length} PCR primer(s) to source Primers track` };
+            }
           }
         }
-        deliverables.savedPrimers = saved;
-        const ok = saved.filter(s => s.success).length;
-        return { summary: `Saved ${ok}/${saved.length} PCR primer(s) to source Primers track` };
+
+        if (Array.isArray(deliverables.constructTab?.savedPrimers) && deliverables.constructTab.savedPrimers.length > 0) {
+          deliverables.savedPrimers = deliverables.constructTab.savedPrimers.slice();
+          const ok = deliverables.savedPrimers.filter(s => s.success).length;
+          return {
+            summary: `Saved ${ok}/${deliverables.savedPrimers.length} primer(s) to construct Primers track`,
+          };
+        }
+
+        if (typeof cloningService.app?.primerManager?.addPrimer === 'function') {
+          const saved = [];
+          const baseName = constructRecord?.name || designOutcome?.constructName || experimentType;
+          for (const p of designedPrimers) {
+            const requestedName = p.name || `${baseName}_${p.role || 'primer'}`;
+            try {
+              const added = await cloningService.app.primerManager.addPrimer(
+                {
+                  name: requestedName,
+                  sequence: p.sequence,
+                  fivePrimeTail: p.fivePrimeTail || '',
+                  tags: [experimentType === 'pcr' ? 'pcr' : 'cloning', constructRecord?.operation || experimentType],
+                  description: `${constructId ? `Construct ${constructId}` : `Workflow ${workflowId}`} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
+                  source: experimentType === 'pcr' ? 'pcr' : 'cloning',
+                },
+                { onNameConflict: 'rename', returnMeta: true }
+              );
+              saved.push({
+                role: p.role || 'primer',
+                name: added?.savedName || added?.primer?.name || added?.name || requestedName,
+                requestedName,
+                success: true,
+                target: 'primer_library',
+              });
+            } catch (err) {
+              saved.push({
+                role: p.role || 'primer',
+                name: requestedName,
+                requestedName,
+                success: false,
+                target: 'primer_library',
+                error: err?.message || String(err),
+              });
+            }
+          }
+          deliverables.savedPrimers = saved;
+          const ok = saved.filter(s => s.success).length;
+          return { summary: `Saved ${ok}/${saved.length} primer(s) to primer library` };
+        }
+
+        return {
+          skipped: true,
+          summary:
+            experimentType === 'pcr'
+              ? 'Source genome not loaded in active tab and no construct tab or primer library available; primers attached to amplicon artifact'
+              : 'No construct tab or primer library available to persist designed primers',
+        };
       });
     }
 
@@ -1447,7 +1568,14 @@ class ExperimentDesignEngine {
         (params.saveReportToFile === true && report.delivery?.report !== 'saved') ||
         (params.openReportInTab === true && !report.openedInTab))) missingDeliveries.push('report');
     if (params.executeGel === true && !deliverables.gelSimulation?.simulated) missingDeliveries.push('gel');
-    if (params.executeSavePrimers === true && (!deliverables.savedPrimers.length || deliverables.savedPrimers.some(p => !p.success))) missingDeliveries.push('saved_primers');
+    const expectedPrimerCount = experimentType === 'diagnostic_digest' ? 0 : designedPrimers.length;
+    if (
+      params.executeSavePrimers === true &&
+      expectedPrimerCount > 0 &&
+      (deliverables.savedPrimers.length < expectedPrimerCount || deliverables.savedPrimers.some(p => !p.success))
+    ) {
+      missingDeliveries.push('saved_primers');
+    }
     if (recordToProject && !deliverables.projectRecord?.experimentRecord) missingDeliveries.push('project_record');
     return {
       success: missingDeliveries.length === 0,

@@ -853,7 +853,7 @@ class CloningArtifactStore {
    * Load a stored construct directly into the active genome browser (without touching
    * original loaded files on disk) and optionally open PlasmidView for circular constructs.
    */
-  async openInBrowser(constructId, app, { openPlasmidView = true } = {}) {
+  async openInBrowser(constructId, app, { openPlasmidView = true, savePrimers = true } = {}) {
     const record = this.get(constructId);
     if (!record) {
       throw new Error(`Construct "${constructId}" not found.`);
@@ -945,24 +945,42 @@ class CloningArtifactStore {
 
     // Automatically register designed cloning primers into PrimerManager when available
     let savedPrimerCount = 0;
-    if (record.primers?.length && typeof app.primerManager?.addPrimer === 'function') {
+    const savedPrimers = [];
+    if (savePrimers && record.primers?.length && typeof app.primerManager?.addPrimer === 'function') {
       for (const p of record.primers) {
         if (!p?.sequence) continue;
+        const requestedName = p.name || `${recordKey}_${p.role || 'primer'}`;
         try {
-          await app.primerManager.addPrimer(
+          const added = await app.primerManager.addPrimer(
             {
-              name: p.name || `${recordKey}_${p.role || 'primer'}`,
+              name: requestedName,
               sequence: p.sequence,
               fivePrimeTail: p.fivePrimeTail || '',
               tags: ['cloning', record.operation || 'construct'],
               description: `Construct ${record.constructId} (${p.role || 'primer'}, Tm ${p.tm ?? '?'}°C)`,
               source: 'cloning',
             },
-            { onNameConflict: 'rename' }
+            { onNameConflict: 'rename', returnMeta: true }
           );
           savedPrimerCount++;
-        } catch {
-          /* Non-fatal if PrimerManager rejects a duplicate or uninitialized store. */
+          savedPrimers.push({
+            name: added?.savedName || added?.primer?.name || added?.name || requestedName,
+            requestedName,
+            role: p.role || 'primer',
+            success: true,
+            target: 'construct_tab',
+            chromosome: recordKey,
+          });
+        } catch (err) {
+          savedPrimers.push({
+            name: requestedName,
+            requestedName,
+            role: p.role || 'primer',
+            success: false,
+            target: 'construct_tab',
+            chromosome: recordKey,
+            error: err?.message || String(err),
+          });
         }
       }
     }
@@ -974,6 +992,7 @@ class CloningArtifactStore {
       topology: record.topology,
       length: record.length,
       savedPrimerCount,
+      savedPrimers,
       plasmidViewOpened: Boolean(openPlasmidView && record.topology === 'circular' && app.plasmidView?.active),
     };
   }
