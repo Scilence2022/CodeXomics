@@ -511,6 +511,7 @@ class LLMConfigManager {
    * Check if required UI elements are available
    */
   hasRequiredUIElements() {
+    if (typeof document === 'undefined') return false;
     // Check for key UI elements that LLMConfigManager expects
     const requiredElements = ['saveLLMConfigBtn', 'testConnectionBtn'];
 
