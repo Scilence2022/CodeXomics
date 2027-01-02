@@ -1211,19 +1211,42 @@ class CloningService {
 
     // Mode B: Closed-loop Multi-Part Assembly (2..8 parts into vector)
     if (Array.isArray(params.parts) && params.parts.length >= 2) {
+      let sharedPcrTemplate = null;
+      if (params.pcrTemplate) {
+        try {
+          sharedPcrTemplate = await this._resolveRef(params.pcrTemplate, 'pcrTemplate', 'design_and_verify_cloning');
+        } catch {
+          sharedPcrTemplate = null;
+        }
+      }
+      const fullTemplateByPath = new Map();
+      if (sharedPcrTemplate?.sourceFilePath) {
+        fullTemplateByPath.set(sharedPcrTemplate.sourceFilePath, sharedPcrTemplate);
+      }
       const resolvedParts = await Promise.all(
         params.parts.map(async (part, idx) => {
           const resolved = await this._resolveRef(part, `part ${idx + 1}`, 'design_and_verify_cloning');
           let partTemplate = null;
           if (resolved.sourceFilePath) {
             try {
-              const full = await this._resolveRef({ filePath: resolved.sourceFilePath }, `part ${idx + 1} template`, 'design_and_verify_cloning');
+              let full = fullTemplateByPath.get(resolved.sourceFilePath);
+              if (!full) {
+                full = await this._resolveRef(
+                  { filePath: resolved.sourceFilePath },
+                  `part ${idx + 1} template`,
+                  'design_and_verify_cloning'
+                );
+                if (full?.sequence) fullTemplateByPath.set(resolved.sourceFilePath, full);
+              }
               if (full?.sequence && full.sequence.length > resolved.sequence.length) {
                 partTemplate = full;
               }
             } catch {
               partTemplate = null;
             }
+          }
+          if (!partTemplate && sharedPcrTemplate?.sequence && sharedPcrTemplate.sequence.length > resolved.sequence.length) {
+            partTemplate = sharedPcrTemplate;
           }
           return {
             name: (typeof part === 'object' && part?.name) || resolved.name || `part_${idx + 1}`,

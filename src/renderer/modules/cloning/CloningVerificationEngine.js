@@ -340,24 +340,32 @@ class CloningVerificationEngine {
         });
       }
 
+      const maxObservedTmDiff = reactionMetrics.reduce(
+        (m, r) => (Number.isFinite(r.tmDifference) && r.tmDifference > m ? r.tmDifference : m),
+        -1
+      );
+      const tmSuffix =
+        maxObservedTmDiff > warnTmDiffLimit ? `, max ΔTm ${maxObservedTmDiff}°C` : '';
+
       if (normalizedPcrList.length === 1 && !normalizedPcrList[0].label) {
         const only = reactionMetrics[0];
         g2Summary =
           g2Status === 'pass'
             ? `Unique ${only.ampliconLength} bp amplicon (0 off-targets` +
               (Number.isFinite(only.tmDifference) ? `, ΔTm ${only.tmDifference}°C)` : ')')
-            : `${only.offTargetCount} off-target, ${only.selfPrimingCount} self-priming`;
+            : `${only.offTargetCount} off-target, ${only.selfPrimingCount} self-priming${tmSuffix}`;
         g2Metrics = only;
       } else {
         const sizes = reactionMetrics.map(r => (r.label ? `${r.label}: ${r.ampliconLength} bp` : `${r.ampliconLength} bp`)).join(', ');
         g2Summary =
           g2Status === 'pass'
             ? `${reactionMetrics.length} PCR reaction(s) verified (${sizes}; 0 off-targets)`
-            : `${reactionMetrics.length} PCR reaction(s): ${totalOffTargets} off-target, ${totalSelfPrimes} self-priming`;
+            : `${reactionMetrics.length} PCR reaction(s): ${totalOffTargets} off-target, ${totalSelfPrimes} self-priming${tmSuffix}`;
         g2Metrics = {
           reactionCount: reactionMetrics.length,
           offTargetCount: totalOffTargets,
           selfPrimingCount: totalSelfPrimes,
+          ...(maxObservedTmDiff >= 0 ? { maxTmDifference: maxObservedTmDiff } : {}),
           reactions: reactionMetrics,
         };
       }

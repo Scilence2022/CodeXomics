@@ -2589,6 +2589,9 @@ class PrimerDesigner {
 
     const fwdCands = buildEndCandidates(true, fwdTail);
     const revCands = buildEndCandidates(false, revTail);
+    const warnTmDiffLimit =
+      hasNum(options.maxTmDiffC) && Number(options.maxTmDiffC) > 0 ? Number(options.maxTmDiffC) : 3.0;
+    const failTmDiffLimit = Math.max(warnTmDiffLimit + 2, 6.0);
     const pairs = [];
 
     for (const f of fwdCands) {
@@ -2598,6 +2601,11 @@ class PrimerDesigner {
         const tmDiff = Number(Math.abs(f.tm - r.tm).toFixed(2));
         const heteroDimer = this.calculateDimer(f.sequence, r.sequence, conditions);
         let pairPenalty = f.penalty + r.penalty + tmDiff * 1.2;
+        if (tmDiff > failTmDiffLimit) {
+          pairPenalty += 40 + (tmDiff - failTmDiffLimit) * 15;
+        } else if (tmDiff > warnTmDiffLimit) {
+          pairPenalty += (tmDiff - warnTmDiffLimit) * 8;
+        }
         if (heteroDimer?.flagged) pairPenalty += heteroDimer.involves3Prime ? 14 : 5;
         pairs.push({
           method,

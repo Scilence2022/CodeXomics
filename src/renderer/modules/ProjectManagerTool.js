@@ -485,14 +485,13 @@ class ProjectManagerTool {
                       : m.sortDirection),
               }
             : null;
-        const files = m.sortFiles(
+        const sortedFiles = m.sortFiles(
           candidates.filter(
             file =>
               (!path || m.arraysEqual(file.folder || [], path)) && (!term || file.name.toLowerCase().includes(term))
           ),
           sortOptions
         );
-        if (action === 'find_files') this.select(files.map(file => file.id));
         const artifacts = window.ProjectArtifacts?.index(
           project.files.map(file => ({
             id: file.id,
@@ -501,7 +500,29 @@ class ProjectManagerTool {
             folder: file.folder?.join('/') || '/',
           }))
         );
-        return this.page(files, input, file => {
+        // When searching by query without an explicit sort order, prioritize canonical
+        // source files (and exact stem/name matches) ahead of generated versioned
+        // artifacts so source genomes/plasmids are not buried behind historical outputs.
+        let files = sortedFiles;
+        if (term && !sortOptions && artifacts?.size) {
+          const cleanTerm = term.replace(/\.+$/, '');
+          const rankFile = file => {
+            const art = artifacts.get(file.id);
+            if (art) return art.status === 'current' ? 3 : 4;
+            const lower = String(file.name || '').toLowerCase();
+            const stem = lower.replace(/\.[^.]+$/, '');
+            if (lower === term || (cleanTerm && stem === cleanTerm)) return 0;
+            if (lower.startsWith(term)) return 1;
+            return 2;
+          };
+          files = sortedFiles
+            .map((file, idx) => ({ file, idx, rank: rankFile(file) }))
+            .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+            .map(entry => entry.file);
+        }
+        if (action === 'find_files') this.select(files.map(file => file.id));
+        const pageInput = input.limit === undefined ? { ...input, limit: 12 } : input;
+        return this.page(files, pageInput, file => {
           const info = this.fileInfo(file);
           const artifact = artifacts?.get(file.id);
           if (artifact) info.artifact = artifact;

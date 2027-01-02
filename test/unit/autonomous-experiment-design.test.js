@@ -1510,4 +1510,164 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
       })
     );
   });
+
+  it('converges multi-part In-Fusion Snap + NEB Q5 + vector inverse PCR when a part is on the minus strand of a shared genomic template', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const yaml = require('js-yaml');
+    const assemblyProto = yaml.load(
+      fs.readFileSync(path.resolve('src/data/protocols/cloning_assembly/takara_infusion_snap_638947.yaml'), 'utf8')
+    );
+    const pcrProto = yaml.load(
+      fs.readFileSync(path.resolve('src/data/protocols/pcr_polymerase/neb_q5_2x_master_mix.yaml'), 'utf8')
+    );
+    const protocols = {
+      assembly: assemblyProto,
+      pcr: pcrProto,
+      referencedProtocolIds: ['takara_infusion_snap_638947'],
+      ids: { assembly: 'takara_infusion_snap_638947', pcr: 'neb_q5_2x_master_mix' },
+    };
+
+    const localForbidden = ['GAATTC', 'GGATCC', 'AAGCTT', 'CTCGAG', 'GGTCTC', 'GAGACC'];
+    const localVectorSeq = makeDna(1500, 901) + 'GAATTC' + makeDna(20, 902) + 'GGATCC' + makeDna(1500, 903);
+    const plusGene = makeCds(180, 41, localForbidden);
+    const minusGeneSense = makeCds(150, 202, localForbidden);
+    const minusGeneGenomic = CloningOperations.reverseComplement(minusGeneSense);
+    const flank1 = makeDna(400, 303);
+    const flank2 = makeDna(400, 404);
+    const flank3 = makeDna(400, 505);
+    const genomeSeq = flank1 + plusGene + flank2 + minusGeneGenomic + flank3;
+    const genomeTemplate = { name: 'mock_ecoli', sequence: genomeSeq, topology: 'circular', features: [] };
+
+    const res = ClosedLoopRefiner.runMultiPart({
+      vector: {
+        name: 'pBR322_mock',
+        sequence: localVectorSeq,
+        topology: 'circular',
+        features: [{ type: 'rep_origin', name: 'ColE1', start: 50, end: 400, strand: 1 }],
+      },
+      parts: [
+        {
+          name: 'thrA_plus',
+          sequence: plusGene,
+          features: [{ type: 'CDS', name: 'thrA_plus', start: 1, end: plusGene.length, strand: 1 }],
+          sourceType: 'gene',
+          pcrTemplate: genomeTemplate,
+        },
+        {
+          name: 'lysC_minus',
+          sequence: minusGeneSense,
+          features: [{ type: 'CDS', name: 'lysC_minus', start: 1, end: minusGeneSense.length, strand: 1 }],
+          sourceType: 'gene',
+          pcrTemplate: genomeTemplate,
+        },
+      ],
+      method: 'in_fusion',
+      vectorPreparation: 'pcr',
+      allowDomestication: true,
+      allowStrategyFallback: false,
+      maxIterations: 8,
+      protocols,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.status).toBe('pass');
+    expect(res.vectorPreparation).toBe('pcr');
+    expect(res.vectorPrimers?.forward?.sequence).toBeTruthy();
+    expect(res.vectorPrimers?.reverse?.sequence).toBeTruthy();
+    expect(res.verification.passed).toBe(true);
+    expect(res.verification.diagnostics.filter(d => d.code === 'TM_MISMATCH_HIGH')).toEqual([]);
+    const g2 = res.verification.checks.find(c => c.gate === 'G2_pcr_specificity');
+    expect(g2.status).toBe('pass');
+    expect(g2.metrics.reactions).toHaveLength(3);
+  });
+
+  it('enforces maxTmDiffC in designCloningPrimers, widens length bounds on TM_MISMATCH_HIGH, and reports max deltaTm in Gate 2 summary', () => {
+    const PrimerDesigner = require('../../src/renderer/modules/PrimerDesigner');
+    const localVectorSeq = makeDna(1500, 911) + 'GAATTC' + makeDna(20, 912) + 'GGATCC' + makeDna(1500, 913);
+    // Construct an insert with an AT-rich 5' end and GC-rich 3' end so narrow lengths have high ΔTm
+    const atHead = 'AATTAAATATAAATTAAATATAAATTAAATATAAATTAAA';
+    const gcTail = 'GCGCGGCGCGCGGCGCGCGGCGCGCGGCGCGCGGCGCGCG';
+    const imbalancedInsert = atHead + makeDna(300, 777) + gcTail;
+
+    const narrow = PrimerDesigner.designCloningPrimers(imbalancedInsert, {
+      method: 'pcr',
+      targetTm: 60,
+      minPrimerLength: 18,
+      maxPrimerLength: 24,
+      maxTmDiffC: 3,
+    });
+    const wide = PrimerDesigner.designCloningPrimers(imbalancedInsert, {
+      method: 'pcr',
+      targetTm: 60,
+      minPrimerLength: 15,
+      maxPrimerLength: 36,
+      maxTmDiffC: 3,
+    });
+    expect(wide.best.tmDifference).toBeLessThan(narrow.best.tmDifference);
+
+    // Gate 2 summary must surface max ΔTm when TM_MISMATCH_HIGH triggers
+    const fakeConstruct = { sequence: localVectorSeq, topology: 'circular', features: [] };
+    const v = CloningVerificationEngine.verify({
+      construct: fakeConstruct,
+      method: 'in_fusion',
+      pcrResults: [
+        {
+          label: 'imbalanced_part',
+          pcrResult: {
+            sequence: imbalancedInsert,
+            offTargetAmplicons: [],
+            selfPrimingAmplicons: [],
+            thermodynamics: { forwardAnnealTm: 50, reverseAnnealTm: 62, tmDifference: 12 },
+          },
+        },
+      ],
+      maxTmDiffC: 4,
+    });
+    const g2 = v.checks.find(c => c.gate === 'G2_pcr_specificity');
+    expect(g2.status).toBe('fail');
+    expect(g2.summary).toContain('max ΔTm 12°C');
+    expect(g2.metrics.maxTmDifference).toBe(12);
+  });
+
+  it('deduplicates concurrent GenBank file reads in CloningArtifactStore and honors explicit pcrTemplate fallback in multi-part mode', async () => {
+    const CloningArtifactStore = require('../../src/renderer/modules/cloning/CloningArtifactStore');
+    const store = new CloningArtifactStore();
+    let readCalls = 0;
+    const localForbidden = ['GAATTC', 'GGATCC', 'AAGCTT', 'CTCGAG', 'GGTCTC', 'GAGACC'];
+    const localVectorSeq = makeDna(1500, 921) + 'GAATTC' + makeDna(20, 922) + 'GGATCC' + makeDna(1500, 923);
+    const partA = makeCds(120, 811, localForbidden);
+    const partB = makeCds(120, 822, localForbidden);
+    const fastaSeq = makeDna(200, 833) + partA + makeDna(200, 844) + partB + makeDna(200, 855);
+    store._readSequenceFileText = async () => {
+      readCalls += 1;
+      await new Promise(resolve => setTimeout(resolve, 15));
+      return `>mock_genome circular\n${fastaSeq}\n`;
+    };
+
+    const [r1, r2, r3] = await Promise.all([
+      store.resolveSequenceRefAsync({ filePath: '/tmp/shared_genome.fa' }),
+      store.resolveSequenceRefAsync({ filePath: '/tmp/shared_genome.fa' }),
+      store.resolveSequenceRefAsync({ filePath: '/tmp/shared_genome.fa' }),
+    ]);
+    expect(readCalls).toBe(1);
+    expect(r1.sequence).toBe(fastaSeq);
+    expect(r2.sequence).toBe(fastaSeq);
+    expect(r3.sequence).toBe(fastaSeq);
+
+    // Explicit pcrTemplate fallback in CloningService multi-part mode when parts are direct sequences
+    const svc = new CloningService({}, {});
+    const res = await svc.designAndVerifyCloning({
+      vector: { name: 'pVec', sequence: localVectorSeq, topology: 'circular' },
+      parts: [
+        { name: 'partA', sequence: partA },
+        { name: 'partB', sequence: partB },
+      ],
+      pcrTemplate: { name: 'shared_tmpl', sequence: fastaSeq, topology: 'circular' },
+      method: 'nebuilder',
+      maxIterations: 4,
+    });
+    expect(res.success).toBe(true);
+    expect(res.verification.passed).toBe(true);
+  });
 });

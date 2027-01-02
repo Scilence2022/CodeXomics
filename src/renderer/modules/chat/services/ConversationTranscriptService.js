@@ -406,8 +406,11 @@ class ConversationTranscriptService {
           .map(item => item?.id)
           .filter(identifier);
         receipt.returned = items.length;
-        receipt.detailsOmitted = true;
-        if (fileList) receipt.suggestedPageSize = 5;
+        receipt.truncatedBySizeLimit = true;
+        if (fileList) {
+          receipt.suggestedPageSize = 5;
+          receipt.hint = 'Use a smaller limit (e.g. limit=5) or filter with folder/query.';
+        }
       }
     }
     if (

@@ -1379,15 +1379,44 @@ class CloningOperations {
     let thermodynamics = null;
     const warnings = [];
     if (Designer) {
-      const fAnneal = primary.f.tail ? forward.slice(primary.f.tail.length) : forward;
-      const rAnneal = primary.r.tail ? reverse.slice(primary.r.tail.length) : reverse;
-      const fTm = typeof Designer.calculateTm === 'function' ? Number(Designer.calculateTm(fAnneal).toFixed(2)) : null;
-      const rTm = typeof Designer.calculateTm === 'function' ? Number(Designer.calculateTm(rAnneal).toFixed(2)) : null;
+      // When pairLabel === 'R+F' (minus-strand target), primary.f is the top-strand
+      // hit of `reverse` and primary.r is the bottom-strand hit of `forward`.
+      // Always strip each primer's OWN 5' tail before calculating annealing Tm.
+      const isRF = primary.pairLabel === 'R+F';
+      const fwdHit = isRF ? primary.r : primary.f;
+      const revHit = isRF ? primary.f : primary.r;
+      const fAnneal = fwdHit.tail ? forward.slice(fwdHit.tail.length) : forward;
+      const rAnneal = revHit.tail ? reverse.slice(revHit.tail.length) : reverse;
+      const rawConds = ctx?.tmConditions || ctx?.bindingStringency || null;
+      const thermoOptions = {};
+      if (rawConds && typeof rawConds === 'object') {
+        for (const key of ['naConcentration', 'mgConcentration', 'dntpConcentration', 'primerConcentration']) {
+          if (Number.isFinite(Number(rawConds[key]))) thermoOptions[key] = Number(rawConds[key]);
+        }
+      }
+      const hasThermoOptions = Object.keys(thermoOptions).length > 0;
+      const fTm =
+        typeof Designer.calculateTm === 'function'
+          ? Number(Designer.calculateTm(fAnneal, hasThermoOptions ? thermoOptions : undefined).toFixed(2))
+          : null;
+      const rTm =
+        typeof Designer.calculateTm === 'function'
+          ? Number(Designer.calculateTm(rAnneal, hasThermoOptions ? thermoOptions : undefined).toFixed(2))
+          : null;
       const tmDifference = fTm !== null && rTm !== null ? Number(Math.abs(fTm - rTm).toFixed(2)) : null;
       const recommendedTa = fTm !== null && rTm !== null ? Number((Math.min(fTm, rTm) - 3).toFixed(1)) : null;
-      const forwardHairpin = typeof Designer.calculateHairpin === 'function' ? Designer.calculateHairpin(forward) : null;
-      const reverseHairpin = typeof Designer.calculateHairpin === 'function' ? Designer.calculateHairpin(reverse) : null;
-      const heteroDimer = typeof Designer.calculateDimer === 'function' ? Designer.calculateDimer(forward, reverse) : null;
+      const forwardHairpin =
+        typeof Designer.calculateHairpin === 'function'
+          ? Designer.calculateHairpin(forward, hasThermoOptions ? thermoOptions : undefined)
+          : null;
+      const reverseHairpin =
+        typeof Designer.calculateHairpin === 'function'
+          ? Designer.calculateHairpin(reverse, hasThermoOptions ? thermoOptions : undefined)
+          : null;
+      const heteroDimer =
+        typeof Designer.calculateDimer === 'function'
+          ? Designer.calculateDimer(forward, reverse, hasThermoOptions ? thermoOptions : undefined)
+          : null;
       thermodynamics = {
         forwardAnnealTm: fTm,
         reverseAnnealTm: rTm,

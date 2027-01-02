@@ -614,6 +614,8 @@ class ClosedLoopRefiner {
         state.excludePrimerPairs.length,
         state.excludeVectorPrimerPairs.length,
         state.minPrimerLength,
+        state.maxPrimerLength,
+        state.targetTm,
       ]);
 
     const isBetter = (cand, incumbent) => this._isBetterOutcome(cand, incumbent);
@@ -918,6 +920,7 @@ class ClosedLoopRefiner {
     targetTm = 60.0,
     minPrimerLength = 18,
     maxPrimerLength = 28,
+    maxTmDiffC = null,
     excludePairKeys = [],
     tmConditions = null,
     Cloning,
@@ -936,6 +939,7 @@ class ClosedLoopRefiner {
       targetTm,
       minPrimerLength,
       maxPrimerLength,
+      ...(maxTmDiffC ? { maxTmDiffC } : {}),
       excludePairKeys,
       ...(tmConditions ? { conditions: tmConditions } : {}),
     });
@@ -1039,6 +1043,7 @@ class ClosedLoopRefiner {
         targetTm: state.targetTm,
         minPrimerLength: state.minPrimerLength,
         maxPrimerLength: state.maxPrimerLength,
+        ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
       });
@@ -1129,6 +1134,7 @@ class ClosedLoopRefiner {
         targetTm: state.targetTm,
         minPrimerLength: state.minPrimerLength,
         maxPrimerLength: state.maxPrimerLength,
+        ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
       });
@@ -1170,6 +1176,7 @@ class ClosedLoopRefiner {
           targetTm: state.targetTm,
           minPrimerLength: state.minPrimerLength,
           maxPrimerLength: state.maxPrimerLength,
+          maxTmDiffC: state.maxTmDiffC,
           excludePairKeys: state.excludeVectorPrimerPairs,
           tmConditions: state.tmConditions,
           Cloning,
@@ -1231,7 +1238,9 @@ class ClosedLoopRefiner {
         targetTm: state.targetTm,
         minPrimerLength: state.minPrimerLength,
         maxPrimerLength: state.maxPrimerLength,
+        ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
+        ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
       });
       designedPair = primerDesign.best;
       if (!designedPair) throw new Error('Could not design Gateway attB1/attB2 cloning primers.');
@@ -1299,6 +1308,7 @@ class ClosedLoopRefiner {
           targetTm: state.targetTm,
           minPrimerLength: state.minPrimerLength,
           maxPrimerLength: state.maxPrimerLength,
+          maxTmDiffC: state.maxTmDiffC,
           excludePairKeys: state.excludeVectorPrimerPairs,
           tmConditions: state.tmConditions,
           Cloning,
@@ -1367,6 +1377,7 @@ class ClosedLoopRefiner {
         targetTm: state.targetTm,
         minPrimerLength: state.minPrimerLength,
         maxPrimerLength: state.maxPrimerLength,
+        ...(state.maxTmDiffC ? { maxTmDiffC: state.maxTmDiffC } : {}),
         excludePairKeys: state.excludePrimerPairs,
         ...(state.tmConditions ? { conditions: state.tmConditions } : {}),
       });
@@ -1787,6 +1798,35 @@ class ClosedLoopRefiner {
           `Shifted seamless insertion junction by +30 bp (total shift ${state.overlapShift} bp) to avoid palindromic/dimer-prone overlap tail.`
         );
         changed = true;
+      } else if (codes.has('TM_MISMATCH_HIGH')) {
+        const nextMin = Math.max(15, state.minPrimerLength - 2);
+        const nextMax = Math.min(36, state.maxPrimerLength + 4);
+        const widened = nextMin < state.minPrimerLength || nextMax > state.maxPrimerLength;
+        if (widened) {
+          state.minPrimerLength = nextMin;
+          state.maxPrimerLength = nextMax;
+          state.excludePrimerPairs = [];
+          state.excludeVectorPrimerPairs = [];
+          actionsTaken.push(
+            `Widened primer annealing length window to ${state.minPrimerLength}–${state.maxPrimerLength} nt to balance forward/reverse Tm.`
+          );
+          changed = true;
+        } else if (
+          vectorDiagFailed &&
+          isSeamless &&
+          !state.hasExplicitInsertionPosition &&
+          !state.hasExplicitFusionOrProtein &&
+          state.overlapShift < 90
+        ) {
+          state.overlapShift += 24;
+          state.excludeVectorPrimerPairs = [];
+          actionsTaken.push(
+            `Shifted vector PCR insertion site by +24 bp (total shift ${state.overlapShift} bp) to balance vector primer Tm.`
+          );
+          changed = true;
+        } else if (changed) {
+          actionsTaken.push('Excluded failing primer pair and advanced to next ranked thermodynamic candidate.');
+        }
       } else if (codes.has('OFF_TARGET_AMPLICON') && state.minPrimerLength < 30) {
         state.minPrimerLength = Math.min(30, state.minPrimerLength + 2);
         state.maxPrimerLength = Math.max(state.maxPrimerLength, Math.min(34, state.minPrimerLength + 6));
@@ -2030,6 +2070,7 @@ class ClosedLoopRefiner {
               targetTm,
               minPrimerLength: state.minPrimerLength,
               maxPrimerLength: state.maxPrimerLength,
+              maxTmDiffC,
               excludePairKeys: state.excludeVectorPrimerPairs,
               tmConditions,
               Cloning,
@@ -2070,9 +2111,10 @@ class ClosedLoopRefiner {
               spacerLength: geom.spacerLen,
               leftOverhang: overhangs[i],
               rightOverhang: overhangs[i + 1],
-              targetTm,
+              targetTm: state.partTargetTms.get(p.name) ?? targetTm,
               minPrimerLength: state.minPrimerLength,
               maxPrimerLength: state.maxPrimerLength,
+              ...(maxTmDiffC ? { maxTmDiffC } : {}),
               excludePairKeys,
               ...(tmConditions ? { conditions: tmConditions } : {}),
             });
@@ -2143,6 +2185,7 @@ class ClosedLoopRefiner {
               targetTm,
               minPrimerLength: state.minPrimerLength,
               maxPrimerLength: state.maxPrimerLength,
+              maxTmDiffC,
               excludePairKeys: state.excludeVectorPrimerPairs,
               tmConditions,
               Cloning,
@@ -2209,6 +2252,7 @@ class ClosedLoopRefiner {
               targetTm: state.partTargetTms.get(p.name) ?? targetTm,
               minPrimerLength: state.minPrimerLength,
               maxPrimerLength: state.maxPrimerLength,
+              ...(maxTmDiffC ? { maxTmDiffC } : {}),
               excludePairKeys,
               ...(tmConditions ? { conditions: tmConditions } : {}),
             });
@@ -2428,42 +2472,102 @@ class ClosedLoopRefiner {
         'HETERODIMER_3P_CRITICAL',
         'SELFDIMER_CRITICAL',
         'TM_MISMATCH_HIGH',
+        ...(seamlessMethods.includes(state.method) ? ['SELFDIMER_MODERATE'] : []),
       ]);
       const primerDiags = attempt.verification.diagnostics.filter(d => primerFailureCodes.has(d.code));
       if (primerDiags.length > 0) {
         let excludedAny = false;
-        for (const d of primerDiags) {
-          const targetLabel = d.data?.pair || d.data?.reaction || null;
-          if (targetLabel === vecPcrLabel && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
-            const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
-            if (d.code === 'SELF_PRIMING_AMPLICON' && !state.hasExplicitInsertionPosition) {
-              state.insertionShift += 30;
-              state.excludeVectorPrimerPairs = [];
-              excludedAny = true;
-            } else if (!state.excludeVectorPrimerPairs.includes(vKey)) {
-              state.excludeVectorPrimerPairs.push(vKey);
-              excludedAny = true;
-            } else {
+        const tmMismatchDiags = primerDiags.filter(d => d.code === 'TM_MISMATCH_HIGH');
+        if (tmMismatchDiags.length > 0) {
+          const nextMin = Math.max(15, state.minPrimerLength - 2);
+          const nextMax = Math.min(36, state.maxPrimerLength + 4);
+          if (nextMin < state.minPrimerLength || nextMax > state.maxPrimerLength) {
+            state.minPrimerLength = nextMin;
+            state.maxPrimerLength = nextMax;
+            state.excludeVectorPrimerPairs = [];
+            state.excludePartPrimerPairs.clear();
+            actionsTaken.push(
+              `Widened primer annealing length window to ${state.minPrimerLength}–${state.maxPrimerLength} nt to balance forward/reverse Tm.`
+            );
+            repaired = true;
+          }
+          for (const d of tmMismatchDiags) {
+            const targetLabel = d.data?.reaction || d.data?.pair || null;
+            if (targetLabel === vecPcrLabel && !state.hasExplicitInsertionPosition && !repaired) {
               state.insertionShift += 24;
               state.excludeVectorPrimerPairs = [];
-              excludedAny = true;
-            }
-          } else if (targetLabel) {
-            const matched = (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
-            if (matched?.forward?.sequence && matched?.reverse?.sequence) {
-              const pKey = `${matched.forward.sequence}|${matched.reverse.sequence}`;
-              const list = state.excludePartPrimerPairs.get(targetLabel) || [];
-              if (!list.includes(pKey)) {
-                list.push(pKey);
-                state.excludePartPrimerPairs.set(targetLabel, list);
-                excludedAny = true;
+              actionsTaken.push(`Shifted vector PCR insertion site by +24 bp to balance vector primer Tm.`);
+              repaired = true;
+            } else if (targetLabel && targetLabel !== vecPcrLabel) {
+              const matched = (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
+              if (matched?.forward?.tm && matched?.reverse?.tm) {
+                const midpoint = Number(((matched.forward.tm + matched.reverse.tm) / 2).toFixed(1));
+                const prevTarget = state.partTargetTms.get(targetLabel) ?? targetTm;
+                if (Math.abs(midpoint - prevTarget) >= 1.0) {
+                  state.partTargetTms.set(targetLabel, midpoint);
+                  state.excludePartPrimerPairs.delete(targetLabel);
+                  actionsTaken.push(`Re-centered part "${targetLabel}" target Tm to ${midpoint}°C to reduce ΔTm.`);
+                  repaired = true;
+                }
               }
             }
           }
         }
-        if (excludedAny) {
-          actionsTaken.push('Excluded failing primer candidate(s) and advanced to next ranked pair.');
+        const severeVectorTailDimer =
+          !repaired &&
+          seamlessMethods.includes(state.method) &&
+          !state.hasExplicitInsertionPosition &&
+          state.insertionShift < 90 &&
+          primerDiags.some(
+            d =>
+              ['SELFDIMER_MODERATE', 'SELFDIMER_CRITICAL', 'HETERODIMER_3P_CRITICAL', 'HAIRPIN_3P_CRITICAL'].includes(d.code) &&
+              (d.data?.pair === vecPcrLabel ||
+                d.data?.pair === workingParts[0]?.name ||
+                d.data?.pair === workingParts[workingParts.length - 1]?.name)
+          );
+        if (severeVectorTailDimer) {
+          state.insertionShift += 30;
+          state.excludeVectorPrimerPairs = [];
+          state.excludePartPrimerPairs.clear();
+          actionsTaken.push(
+            `Shifted seamless insertion junction by +30 bp (total shift ${state.insertionShift} bp) to avoid palindromic/dimer-prone overlap tail.`
+          );
           repaired = true;
+        }
+        if (!repaired) {
+          for (const d of primerDiags) {
+            const targetLabel = d.data?.pair || d.data?.reaction || null;
+            if (targetLabel === vecPcrLabel && attempt.vectorPrimers?.forward?.sequence && attempt.vectorPrimers?.reverse?.sequence) {
+              const vKey = `${attempt.vectorPrimers.forward.sequence}|${attempt.vectorPrimers.reverse.sequence}`;
+              if (d.code === 'SELF_PRIMING_AMPLICON' && !state.hasExplicitInsertionPosition) {
+                state.insertionShift += 30;
+                state.excludeVectorPrimerPairs = [];
+                excludedAny = true;
+              } else if (!state.excludeVectorPrimerPairs.includes(vKey)) {
+                state.excludeVectorPrimerPairs.push(vKey);
+                excludedAny = true;
+              } else if (!state.hasExplicitInsertionPosition) {
+                state.insertionShift += 24;
+                state.excludeVectorPrimerPairs = [];
+                excludedAny = true;
+              }
+            } else if (targetLabel) {
+              const matched = (attempt.partPrimers || []).find(pp => pp.part === targetLabel);
+              if (matched?.forward?.sequence && matched?.reverse?.sequence) {
+                const pKey = `${matched.forward.sequence}|${matched.reverse.sequence}`;
+                const list = state.excludePartPrimerPairs.get(targetLabel) || [];
+                if (!list.includes(pKey)) {
+                  list.push(pKey);
+                  state.excludePartPrimerPairs.set(targetLabel, list);
+                  excludedAny = true;
+                }
+              }
+            }
+          }
+          if (excludedAny) {
+            actionsTaken.push('Excluded failing primer candidate(s) and advanced to next ranked pair.');
+            repaired = true;
+          }
         }
       }
 
@@ -3211,6 +3315,7 @@ class ClosedLoopRefiner {
           targetTm: effTargetTm,
           minPrimerLength: Math.max(18, protoConstraints.primer.minAnnealingLength || 18),
           maxPrimerLength: Math.max(26, protoConstraints.primer.maxAnnealingLength || 28),
+          ...(maxTmDiffC ? { maxTmDiffC } : {}),
           ...(tmConditions ? { conditions: tmConditions } : {}),
         });
         if (!designed.best) {

@@ -335,7 +335,7 @@ parameters:
     folder:
       {
         type: string,
-        description: 'Project-relative folder path, e.g. genomes/run1. / means root. Parent for create_folder, destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all files.',
+        description: 'Project-relative folder path, e.g. genomes, plasmids, or genomes/run1. / means root. Filters list_files/find_files to that folder, sets parent for create_folder, or destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all folders.',
       }
     fileIds:
       {
@@ -363,7 +363,7 @@ parameters:
         type: integer,
         minimum: 1,
         maximum: 100,
-        description: 'Page size, default 50. For action="state", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter).',
+        description: 'Page size (default 12 for list_files/find_files to stay within response size limits; default 50 for other paginated actions). For action="state", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter).',
       }
     view: { type: string, enum: [grid, list, details], description: 'set_view file display.' }
     sortBy:
