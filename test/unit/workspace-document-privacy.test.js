@@ -69,6 +69,8 @@ describe('workspace internal document privacy', () => {
     'knowledge',
     'research',
     'circos',
+    'settings',
+    'skills',
     'protein',
     'gel',
     'markers',

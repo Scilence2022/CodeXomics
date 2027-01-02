@@ -131,10 +131,13 @@ describe('Workspace context display describes scope, not inferred data access', 
     expect(q('#workspacePermissionStatus').dataset.permissionMode).toBe('full_access');
     expect(q('#workspacePermissionStatus').textContent).toBe('Full Access');
     expect(q('#workspacePermissionStatus').title).toContain('skips ChatBox prompts');
+    expect(q('#workspaceScopeOverride').hidden).toBe(false);
+    expect(q('#workspaceScopeOverride').textContent).toContain('All Open');
 
     permissionMode = 'read_only';
     window.dispatchEvent(new CustomEvent('chatbox-settingsChanged'));
 
+    expect(q('#workspaceScopeOverride').hidden).toBe(true);
     q('[data-scope-mode="selected"]').click();
     expect(scope.windowIds).toEqual([]);
     expect(q('#workspaceScopeSelectionHelp').textContent).toContain('without changing the visible tab');

@@ -523,3 +523,85 @@ it('retains fixed incomplete categories without including the error payload', ()
   expect(result).toContain('error category verification_incomplete');
   expect(result).not.toContain('private-marker');
 });
+
+describe('Copy Context request diagnostics', () => {
+  it('copies the latest redacted provider input and nested results only with their owning turn', () => {
+    const c = chat();
+    const container = render(bubble('user', 'Question'));
+    const receipt = { live: id => id === 1, snapshot: () => ({ source: 'chatbox' }) };
+    c.runtimeReceipt = receipt;
+    c.activeTurnTarget = { targetIds: ['document-plot', 'A'], workspaceFocus: { kind: 'circos', ownerWindowId: 'A' } };
+    c.lastSystemPromptMetadata = { selectionReasons: { get_circular_genome_settings: 'visible tab' } };
+    const trace = ChatDebugReport.beginDiagnostics(c, 1);
+    trace.input(1, { messages: [{ role: 'user', content: 'old-input' }] });
+    trace.input(2, {
+      messages: [
+        { role: 'system', content: 'actual system text' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Request\n<attached_file name="test">private-file</attached_file>' },
+            { type: 'image_url', image_url: { url: 'private-image' } },
+          ],
+        },
+        {
+          role: 'assistant',
+          reasoning_content: 'private-reasoning',
+          tool_calls: [{ function: { name: 'lookup', arguments: '{"apiKey":"private-key"}' } }],
+        },
+        { role: 'tool', content: '{"detail":5,"token":"private-token"}' },
+      ],
+      tools: [{ function: { name: 'lookup' } }],
+    });
+    trace.results(1, [
+      {
+        tool: 'lookup',
+        success: true,
+        result: {
+          nested: { a: 1, b: 2, c: 3, fourth: 'complete result' },
+          headers: { other: 'private-header' },
+          password: 'private-password',
+          file: '/Users/example/private-path/file.txt',
+        },
+      },
+    ]);
+    const copy = () => ChatDebugReport.build(c, container, { contextOnly: true });
+    const value = copy();
+    expect(value).toContain('actual system text');
+    expect(value).toContain('get_circular_genome_settings');
+    expect(value).toContain('ownerWindowId');
+    expect(value).toContain('complete result');
+    expect(value).toContain('"round": 2');
+    expect(value).not.toMatch(/private-|old-input/);
+    expect(ChatDebugReport.build(c, container)).not.toContain('complete result');
+    trace.input(3, {
+      systemInstruction: { parts: [{ text: 'translated system' }] },
+      contents: [
+        {
+          role: 'model',
+          parts: [
+            { text: 'private-thought', thought: true },
+            { inlineData: { data: 'private-image' } },
+            { functionCall: { name: 'lookup', args: { item: 'target' } }, thoughtSignature: 'private-signature' },
+          ],
+        },
+      ],
+    });
+    expect(copy()).toContain('translated system');
+    expect(copy()).toContain('"item": "target"');
+    expect(copy()).not.toMatch(/private-|actual system text/);
+    c.runtimeReceipt = { ...receipt };
+    trace.results(2, [{ tool: 'lookup', result: 'stale' }]);
+    expect(copy()).not.toMatch(/complete result|translated system|stale/);
+    expect(ChatDebugReport.beginDiagnostics(c, 2)).toBeNull();
+    c.runtimeReceipt = { ...receipt, snapshot: () => ({ source: 'mcp_agent' }) };
+    expect(ChatDebugReport.beginDiagnostics(c, 1)).toBeNull();
+  });
+
+  it('marks oversized and unserializable diagnostics explicitly', () => {
+    const cyclic = {};
+    cyclic.self = cyclic;
+    expect(ChatDebugReport.diagnosticJSON(cyclic, 5000)).toContain('unserializable');
+    expect(ChatDebugReport.diagnosticJSON({ text: 'x'.repeat(100) }, 50)).toContain('size limit');
+  });
+});

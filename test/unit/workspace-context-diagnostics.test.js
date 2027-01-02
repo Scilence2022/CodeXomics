@@ -341,3 +341,100 @@ describe('Workspace AI catalog diagnostics', () => {
     expect(compact).not.toContain('Registered but not callable');
   });
 });
+
+describe('Visible tab in a mixed workspace', () => {
+  const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+  const adapter = new Adapter(manifest, {});
+  const windows = [
+    { windowId: 'first', genomeName: 'background.gbk' },
+    { windowId: 'owner', genomeName: 'source.gbk' },
+    ...['gel', 'circos'].map(documentKind => ({
+      windowId: 'document-' + documentKind,
+      documentKind,
+      title: 'ignored-private-title',
+      metadataOnly: true,
+      ownerWindowId: 'owner',
+      ownerStatus: 'available',
+    })),
+  ];
+  const execution = require('../../src/renderer/modules/chat/services/ToolExecutionService');
+  const controls = ['get_circular_genome_settings', 'set_circular_genome_settings', 'toggle_circular_genome_plotter'];
+  async function capture(visible, mode = 'full_access', ids) {
+    const chat = workspaceChat();
+    chat.workspaceWindows = windows;
+    chat.chatBoxSettingsManager = { getSetting: () => mode };
+    chat.emit = vi.fn();
+    chat.isBenchmarkMode = () => false;
+    chat.services = { execution: { constructor: { chatboxLocalTools: new Set(['list_available_tools']) } } };
+    if (ids) chat.workspaceScope = { mode: 'selected', windowIds: ids };
+    const invoke = vi.fn(async (name, scope) => {
+      expect(name).toBe('workspace-chat:begin-turn');
+      const targetIds = scope.mode === 'all' ? windows.map(w => w.windowId) : scope.mode === 'active' ? [visible] : ids;
+      return {
+        turnId: 'turn',
+        activeWindowId: visible,
+        targetIds,
+        windows,
+        documentContext: windows
+          .filter(w => w.documentKind && targetIds.includes(w.windowId))
+          .map(w => ({ id: w.windowId, kind: w.documentKind, metadataOnly: true, title: w.title })),
+      };
+    });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    const turn = await chat.captureTurnWorkspaceTarget();
+    chat.activeTurnTarget = turn;
+    chat.workspaceActiveWindowId = 'first';
+    await chat.refreshWorkspaceGenomeContext();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    chat.getCurrentContext = () => ({ genomeBrowser: { currentState: chat.getCurrentState() } });
+    chat.getCurrentCategory = () => null;
+    const context = { ...chat.getCurrentContextForDynamicTools(), applicationTools: chat.getDocumentScopeTools() };
+    const question = '在这个标签页下，你可以做什么？';
+    const prompt = await adapter.generateDynamicSystemPrompt(question, context, { selectionLimit: 0 });
+    const message = chat.getTranscriptService().createTurnStartMessage(question).content;
+    return { chat, turn, context, prompt, message };
+  }
+
+  it('distinguishes the pinned plot from a gel and reserves controls for its actual source', async () => {
+    const plot = await capture('document-circos');
+    const gel = await capture('document-gel');
+    expect(plot.turn.workspaceFocus).toMatchObject({
+      kind: 'circos',
+      id: 'document-circos',
+      ownerWindowId: 'owner',
+      metadataOnly: true,
+      configuredMode: 'active',
+      effectiveMode: 'all',
+      targetCount: 4,
+    });
+    expect(plot.context.genomeBrowser.genomeContextStatus).toBe('not_queried');
+    expect(plot.message).not.toEqual(gel.message);
+    expect(plot.message).not.toContain('ignored-private-title');
+    expect(plot.prompt.systemPrompt).toContain('associated genome windowId owner');
+    expect(plot.prompt.systemPrompt).not.toEqual(gel.prompt.systemPrompt);
+    for (const tool of controls) {
+      expect(plot.prompt.toolsUsed).toContain(tool);
+      expect(plot.prompt.selectionReasons[tool]).toBe('visible tab');
+      expect(gel.prompt.selectionReasons[tool]).not.toBe('visible tab');
+    }
+    const read = { tool_name: 'get_circular_genome_settings' };
+    expect(execution.workspaceTargetBlocks(plot.chat, [read])[0].errorCode).toBe('WINDOW_TARGET_REQUIRED');
+    expect(execution.workspaceTargetBlocks(plot.chat, [{ ...read, parameters: { windowId: 'owner' } }])).toBeNull();
+    const textOnly = await adapter.generateDynamicSystemPrompt('Do not use tools. Describe this tab.', plot.context);
+    expect(textOnly.toolsUsed).toEqual([]);
+  });
+
+  it('keeps document-only and unrelated selected scopes separate from the plot source', async () => {
+    for (const ids of [undefined, ['document-circos', 'first']]) {
+      const { chat, turn, prompt, message } = await capture('document-circos', 'risk', ids);
+      const read = { tool_name: 'get_circular_genome_settings' };
+      expect(execution.workspaceTargetBlocks(chat, [read])[0].errorCode).toBe('WINDOW_TARGET_UNAVAILABLE');
+      expect(turn.workspaceFocus.ownerStatus).toBe('out_of_scope');
+      expect(turn.workspaceFocus).not.toHaveProperty('ownerWindowId');
+      expect(message).not.toContain('"ownerWindowId"');
+      expect(prompt.systemPrompt).toContain('Do not substitute another genome');
+      expect(Object.values(prompt.selectionReasons)).not.toContain('visible tab');
+      if (!ids) expect(prompt.toolsUsed).not.toContain('get_circular_genome_settings');
+    }
+  });
+});

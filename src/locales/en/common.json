@@ -334,7 +334,7 @@
     "new": "New Chat",
     "history": "History",
     "copyContext": "Copy Context",
-    "copyContextHelp": "Copy the conversation, including collapsed activity, tool parameters, results and workflow progress",
+    "copyContextHelp": "Copy conversation, activity, progress and recent diagnostics including model input and tool results. Review private data before sharing.",
     "copyContextEmpty": "No current conversation to copy.",
     "copyContextSuccess": "Context copied. Review before sharing.",
     "copyContextFailed": "Could not copy the conversation.",

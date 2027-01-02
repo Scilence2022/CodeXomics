@@ -1,7 +1,7 @@
 /**
  * Copy Context includes the current ChatBox's expandable activity and workflow.
  * The separate bounded debug report keeps only activity summaries and metadata.
- * Neither reads stored prompts, attachments, provider payloads or other sessions.
+ * Only the explicit context copy adds redacted, in-memory diagnostics from the latest local turn.
  */
 class ChatDebugReport {
   static MAX_ENTRIES = 250;
@@ -12,6 +12,118 @@ class ChatDebugReport {
   static MAX_RECEIPT_CHARS = 150000;
   static MAX_REPORT_CHARS = 240000;
   static boundButtons = new WeakSet();
+
+  // Key by the live receipt object, never its serializable snapshot. A new turn
+  // or resetChatDisplay drops access even if an old provider is still unwinding.
+  static diagnostics = new WeakMap();
+  static MAX_INPUT_CHARS = 1000000;
+  static MAX_RESULTS_CHARS = 2000000;
+
+  static diagnosticJSON(value, limit) {
+    // Redact each string before JSON quoting, including JSON embedded in tool
+    // messages. Stop traversing oversized results rather than freezing the UI.
+    let remaining = limit;
+    try {
+      const json = JSON.stringify(
+        value,
+        (key, item) => {
+          remaining -= key.length + 2;
+          if (remaining < 0) throw new RangeError();
+          if (key && /(?:\/Users\/|\/home\/|\/private\/var\/|\/tmp\/|[A-Za-z]:\\)/.test(key)) return undefined;
+          if (
+            ArrayBuffer.isView(item) ||
+            /^(?:__.*|.*api[ _-]?key|.*token|.*secret|.*password|authorization|headers|cookies?|credentials?|stack)$/i.test(
+              key
+            ) ||
+            /^(?:attachments?|dataUrl|image_url|imageData|inlineData|fileData|base64|reasoning_content|thoughtSignature)$/i.test(
+              key
+            )
+          ) {
+            return '[redacted]';
+          }
+          if (typeof item !== 'string') return item;
+          remaining -= item.length;
+          if (remaining < 0) throw new RangeError();
+          return ChatDebugReport.redact(
+            item
+              .replace(/<(?:attached_file|pasted_text)\b[\s\S]*/i, '[attachment omitted]')
+              .replace(/data:[^\s,]*;base64,[a-z0-9+/=]+/gi, '[attachment omitted]')
+          );
+        },
+        2
+      );
+      return json.length <= limit ? json : '[Omitted: diagnostic size limit]';
+    } catch (error) {
+      return error instanceof RangeError ? '[Omitted: diagnostic size limit]' : '[Omitted: unserializable data]';
+    }
+  }
+
+  static beginDiagnostics(chat, turnId) {
+    const receipt = chat.runtimeReceipt;
+    if (!receipt?.live?.(turnId) || receipt.snapshot().source !== 'chatbox' || chat.isBenchmarkMode?.()) return null;
+    const data = {
+      selection: ChatDebugReport.diagnosticJSON(
+        {
+          visibleTab: chat.activeTurnTarget?.workspaceFocus,
+          targets: chat.activeTurnTarget?.targetIds,
+          selectionReasons: chat.lastSystemPromptMetadata?.selectionReasons,
+        },
+        64000
+      ),
+      input: '',
+      results: [],
+      remaining: ChatDebugReport.MAX_RESULTS_CHARS,
+    };
+    ChatDebugReport.diagnostics.set(receipt, data);
+    return {
+      input(round, payload) {
+        // Project only model-facing text, calls and responses. No transport
+        // headers, binary parts, signatures or provider reasoning replay.
+        const parts = items =>
+          items
+            .filter(part => !part.thought)
+            .map(part => {
+              if (typeof part.text === 'string') return part.text;
+              if (part.functionCall) return { functionCall: part.functionCall };
+              if (part.functionResponse) return { functionResponse: part.functionResponse };
+              return '[attachment omitted]';
+            });
+        const messages = (payload.messages || payload.contents || []).map(message => ({
+          role: message.role,
+          content: Array.isArray(message.content)
+            ? parts(message.content)
+            : message.parts
+              ? parts(message.parts)
+              : message.content,
+          tool_calls: message.tool_calls,
+          tool_call_id: message.tool_call_id,
+        }));
+        data.input = ChatDebugReport.diagnosticJSON(
+          {
+            round,
+            systemInstruction: payload.systemInstruction && parts(payload.systemInstruction.parts),
+            messages,
+            nativeTools: payload.tools?.flatMap(
+              tool => tool.functionDeclarations?.map(fn => fn.name) || [tool.function?.name || tool.name]
+            ),
+          },
+          ChatDebugReport.MAX_INPUT_CHARS
+        );
+      },
+      results(round, results) {
+        for (const { tool, tool_call_id, success, result, error, errorCode } of results) {
+          if (data.remaining <= 0) break;
+          const entry = ChatDebugReport.diagnosticJSON(
+            { round, tool, tool_call_id, success, result, error, errorCode },
+            data.remaining
+          );
+          data.results.push(entry);
+          data.remaining -= entry.length;
+          if (entry.startsWith('[Omitted: diagnostic size')) data.remaining = 0;
+        }
+      },
+    };
+  }
 
   static redact(value) {
     // Best-effort masking of common credentials and local paths in visible
@@ -552,7 +664,17 @@ class ChatDebugReport {
       container.closest('#llmChatPanel')?.querySelector(':scope > #workflowProgressPanel');
     const progress = workflow ? ChatDebugReport.visibleText(workflow, options) : ChatDebugReport.receiptText(receipt);
     if (progress) entries.push(progress);
-    return ChatDebugReport.redact(entries.join('\n\n'));
+    const display = ChatDebugReport.redact(entries.join('\n\n'));
+    const details = ChatDebugReport.diagnostics.get(chat.runtimeReceipt);
+    if (!details) return display;
+    const sections = [
+      display,
+      'Latest ChatBox turn · redacted diagnostics · review private text before sharing',
+      'Workspace and tool selection\n' + details.selection,
+    ];
+    if (details.input) sections.push('Latest model input (text and calls)\n' + details.input);
+    if (details.results.length) sections.push('Structured tool results\n' + details.results.join('\n'));
+    return sections.join('\n\n');
   }
 
   static build(chat, container, { contextOnly = false } = {}) {

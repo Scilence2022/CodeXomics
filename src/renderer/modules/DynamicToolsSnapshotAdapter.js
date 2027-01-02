@@ -1302,6 +1302,19 @@ class DynamicToolsSnapshotAdapter {
     return this.getToolUnavailabilityReason(name, context) === null;
   }
 
+  getVisibleTabTools(context) {
+    const focus = context.workspaceFocus;
+    if (focus?.kind !== 'circos' || !focus.inScope || !focus.ownerWindowId) return [];
+    const scoped = this.getScopedWindows(context);
+    if (
+      !scoped.some(tab => tab.windowId === focus.id && tab.documentKind === 'circos') ||
+      !scoped.some(tab => tab.windowId === focus.ownerWindowId && !tab.documentKind)
+    ) {
+      return [];
+    }
+    return ['get_circular_genome_settings', 'set_circular_genome_settings', 'toggle_circular_genome_plotter'];
+  }
+
   getRequiredToolNames(context = {}, options = {}, query = '') {
     const required = [];
     if (context.workspaceSearchMode && context.workspaceSearchMode !== 'off' && !context.benchmarkMode) {
@@ -1694,6 +1707,26 @@ class DynamicToolsSnapshotAdapter {
       }
     }
 
+    const focus = context.workspaceFocus;
+    if (focus) {
+      workspaceSection +=
+        '\n- Visible tab at request start: ' +
+        JSON.stringify(focus) +
+        '. Resolve "this tab" here. Open genomes are separate data targets.';
+      if (focus.kind === 'circos') {
+        workspaceSection +=
+          '\n- Circular Genome Plotter (Circos): for capability questions describe layout, tracks, colors and zoom first. ' +
+          (this.getVisibleTabTools(context).length
+            ? 'For this plot use its associated genome windowId ' +
+              focus.ownerWindowId +
+              (this.isMultiGenomeContext(context)
+                ? '. Pass that windowId explicitly.'
+                : '. Omit windowId in single-genome scope.') +
+              ' Read live settings only when needed. A capability question requests no changes.'
+            : 'The associated plot controls are outside this scope or unavailable. Do not substitute another genome.');
+      }
+    }
+
     return `# CodeXomics - Enhanced Dynamic Tools System
 
 ${introLine}
@@ -1901,10 +1934,13 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     const downloadQuery = /\bdownload\b|下载/i.test(userQuery);
     const followUp = context.previousDownloadFailure && (directoryQuery || /\b(?:where|folder|path|retry)\b|哪里|路径|重试/i.test(userQuery));
     const multiGenomeMode = this.isMultiGenomeContext(context);
+    const resident = this.getResidentToolNames(context);
+    const visibleTools = this.getVisibleTabTools(context);
     const alwaysIncludedNames = [
+      ...visibleTools,
       ...(downloadQuery || followUp ? ['download_internet_file'] : []),
       ...(followUp ? ['set_working_directory'] : []),
-      ...this.getResidentToolNames(context),
+      ...resident,
       ...this.getRequiredToolNames(context, options, userQuery),
     ];
     // Reserve the dynamic limit for additional, usable matches, including explicit workspace actions.
@@ -1919,6 +1955,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     // Preserve active workflow continuity across elliptical follow-ups (e.g. a
     // bare gene name like "thrA" or "do another one") when the current message
     // alone matched almost no non-resident domain tools.
+    const carriedTools = new Set();
     const recentSessionTools = Array.isArray(context.recentSessionTools) ? context.recentSessionTools : [];
     const explanation = ToolRetrievalLanguage.isExplanation(userQuery);
     const continuing = ToolRetrievalLanguage.isWorkflowContinuation(userQuery);
@@ -1935,6 +1972,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
           isBuiltIn: Boolean(candidate.isBuiltIn || this.builtInTools.builtInToolsMap.has(name)),
         });
         existing.add(name);
+        carriedTools.add(name);
         carried += 1;
       }
     }
@@ -1951,6 +1989,12 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       selectedTools.length = 0;
       required.clear();
     }
+    const selectionReason = name => {
+      if (visibleTools.includes(name)) return 'visible tab';
+      if (resident.includes(name)) return 'resident';
+      if (required.has(name)) return 'request or scope';
+      return carriedTools.has(name) ? 'recent workflow' : 'query match';
+    };
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))
       .filter(Boolean);
@@ -1963,6 +2007,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
           ' Use get_working_directory for folder questions. Do not change folders without a request. For one paper download one PDF, give it a .pdf filename and try a mirror only after a source failure. Never retry local write errors with another URL.' : '') +
         (followUp ? ' The previous download failed directory validation before network access.' : ''),
       toolsUsed: selectedTools.map(tool => tool.name),
+      selectionReasons: Object.fromEntries(selectedTools.map(({ name }) => [name, selectionReason(name)])),
       toolDefinitions: selectedTools,
       nativeTools,
       multiGenomeMode,

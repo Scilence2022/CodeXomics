@@ -81,6 +81,71 @@ class ConversationTranscriptService {
     return message;
   }
 
+  static internalLabels = {
+    actions: 'Molecular Actions',
+    protein: 'Protein viewer',
+    gel: 'Gel viewer',
+    markers: 'Marker panel',
+    enzymes: 'Enzyme panel',
+    research: 'Research workbench',
+    knowledge: 'Knowledge Base',
+    protocol: 'Protocol Manager',
+    settings: 'Settings',
+    skills: 'Skills Manager',
+    project: 'Project Manager',
+    circos: 'Circos viewer',
+    svg: 'SVG viewer',
+    image: 'Image viewer',
+    json: 'JSON viewer',
+    table: 'Table viewer',
+    text: 'Text viewer',
+  };
+
+  // Use only the begin-turn snapshot. Never replay arbitrary panel titles, paths
+  // or an out-of-scope owner ID as if it were an authorized genome target.
+  workspaceFocus(state, mode, configuredMode) {
+    const visible = state.windows?.find(tab => tab.windowId === state.activeWindowId);
+    if (!visible) return null;
+    const inScope = state.targetIds.includes(visible.windowId);
+    const labels = ConversationTranscriptService.internalLabels;
+    const kind = !visible.documentKind
+      ? 'genome'
+      : Object.hasOwn(labels, visible.documentKind) || ['citation', 'markdown'].includes(visible.documentKind)
+        ? visible.documentKind
+        : 'internal';
+    const owner =
+      visible.documentKind &&
+      visible.ownerStatus === 'available' &&
+      state.windows.find(
+        tab =>
+          tab.windowId === visible.ownerWindowId &&
+          !tab.documentKind &&
+          !tab.headlessGenome &&
+          !tab.savedSummary &&
+          tab.inCurrentWorkspace !== false
+      );
+    const associated = owner && inScope && state.targetIds.includes(owner.windowId);
+    return {
+      kind,
+      label: labels[kind] || kind,
+      inScope,
+      ...(inScope &&
+        (!visible.documentKind || /^document-[a-z0-9-]{1,128}$/i.test(visible.windowId)) && { id: visible.windowId }),
+      ...(visible.documentKind && {
+        metadataOnly: visible.metadataOnly === true || !['citation', 'markdown'].includes(kind),
+        ownerStatus: associated
+          ? 'in_scope'
+          : owner || visible.ownerStatus === 'out_of_scope'
+            ? 'out_of_scope'
+            : 'unavailable',
+        ...(associated && { ownerWindowId: owner.windowId }),
+      }),
+      configuredMode,
+      effectiveMode: mode,
+      targetCount: state.targetIds.length,
+    };
+  }
+
   /**
    * The user message that opens the turn in progress. The round loop also
    * writes user-role messages of its own (execution state, protocol recovery,
@@ -99,20 +164,15 @@ class ConversationTranscriptService {
         '\n\n[User request]\n'
       : '';
     const documents = this.chatManager.activeTurnTarget?.documentContext;
-    const internalLabels = {
-      actions: 'Molecular Actions',
-      protein: 'Protein viewer',
-      gel: 'Gel viewer',
-      markers: 'Marker panel',
-      enzymes: 'Enzyme panel',
-      research: 'Research workbench',
-      knowledge: 'Knowledge Base',
-      protocol: 'Protocol Manager',
-      project: 'Project Manager',
-      circos: 'Circos viewer',
-      svg: 'SVG viewer',
-      image: 'Image viewer',
-    };
+    const internalLabels = ConversationTranscriptService.internalLabels;
+    const focus = !benchmark && this.chatManager.activeTurnTarget?.workspaceFocus;
+    const focusContext = focus
+      ? '[Visible workspace tab at request start. Resolve "this tab" to this surface, even with multiple targets. ' +
+        'For capability questions describe this surface first. A plot or workbench is distinct from the associated genome. ' +
+        'Association alone grants no access. Never substitute a background genome or infer live settings from metadata.]\n' +
+        JSON.stringify(focus) +
+        '\n\n[User request]\n'
+      : '';
     const safeDocuments = Array.isArray(documents)
       ? documents.filter(Boolean).map(doc => {
           const pinned = this.chatManager.activeTurnTarget?.windows?.find?.(tab => tab.windowId === doc.id);
@@ -178,7 +238,8 @@ class ConversationTranscriptService {
           JSON.stringify(protocolReferences) +
           '\n\n[User request]\n'
         : '';
-    const context = gelContext + tabContext + peerContext + projectContext + preferenceContext + protocolContext;
+    const context =
+      focusContext + gelContext + tabContext + peerContext + projectContext + preferenceContext + protocolContext;
     const fullText = context ? context + content : content;
     const imageParts = (Array.isArray(attachments) ? attachments : [])
       .filter(att => typeof att?.dataUrl === 'string' && att.dataUrl.startsWith('data:image/'))

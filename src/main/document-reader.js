@@ -1200,6 +1200,8 @@ const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   research: 'Research workbench',
   knowledge: 'Knowledge Base',
   protocol: 'Protocol Manager',
+  settings: 'Settings',
+  skills: 'Skills Manager',
   project: 'Project Manager',
   circos: 'Circos viewer',
   svg: 'SVG viewer',

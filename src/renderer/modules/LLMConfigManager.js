@@ -2440,6 +2440,11 @@ class LLMConfigManager {
         throw error;
       }
       this.checkChatRecipient(providerKey, options, url);
+      try {
+        options.recordChatInput?.(payload);
+      } catch {
+        // Local clipboard diagnostics are independent of provider telemetry.
+      }
       const result = await this.fetchWithGuards(
         url,
         { method: 'POST', headers, body, redirect: 'error' },

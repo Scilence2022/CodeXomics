@@ -450,6 +450,7 @@ class WorkspaceChatHost {
           <span class="workspace-scope-summary-mode" id="workspaceScopeSummaryMode"></span>
           <span class="workspace-scope-summary-sep" aria-hidden="true">·</span>
           <span class="workspace-scope-summary-target" id="workspaceScopeSummaryTarget"></span>
+          <span class="workspace-scope-summary-count" id="workspaceScopeOverride" hidden></span>
           <span class="workspace-scope-summary-count" id="workspaceScopeSummaryCount" hidden></span>
           <span class="workspace-scope-summary-alert-dot" id="workspaceScopeAlertDot" hidden aria-hidden="true"></span>
           <i class="fas fa-chevron-down workspace-scope-summary-chevron" aria-hidden="true"></i>
@@ -938,6 +939,12 @@ class WorkspaceChatHost {
           : 'Confirmation preference does not change record scope or tool safeguards.'
     );
     value.dataset.permissionMode = known ? mode : 'unknown';
+    const override = document.getElementById('workspaceScopeOverride');
+    if (override) {
+      override.hidden = mode !== 'full_access';
+      override.textContent = this.scopeText('Full Access') + ' · ' + this.scopeText('All Open');
+      override.title = value.title;
+    }
     const row = document.getElementById('workspacePermissionObservationRow');
     const alertEl = document.getElementById('workspacePermissionAlert');
     const observation = settings?.getPermissionPreferenceObservation?.();
