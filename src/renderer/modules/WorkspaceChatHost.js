@@ -2088,6 +2088,62 @@ class WorkspaceChatHost {
     this.closeSessionsDrawer();
   }
 
+  async handleProtocolImport(id) {
+    const chat = this.chatManager;
+    const busy = () => chat.conversationState.isProcessing || chat.activeTurnTarget || chat.peerRequest || this._benchmarkRunning;
+    const busyError = 'Workspace AI is busy. Try again when the response finishes.';
+    if (busy() || this.acceptingPrompt) {
+      await this.ipc.invoke('workspace-chat:accept', { id, error: busyError });
+      return;
+    }
+    const respond = result => this.ipc.invoke('workspace-chat:protocol-result', { id, result });
+    this.acceptingPrompt = true;
+    let item;
+    try {
+      item = await this.ipc.invoke('workspace-chat:accept', { id });
+    } finally {
+      this.acceptingPrompt = false;
+    }
+    if (!item) return;
+    if (busy()) return respond({ error: busyError });
+
+    const copy = text => window.i18nManager?.copy?.(text) ?? text;
+    document.querySelector('#workspaceViewSwitcher [data-workspace-view-tab="chat"]')?.click();
+    this.closeSessionsDrawer();
+    this.closeKnowledgeDrawer();
+    chat.startConversation('programmatic');
+    const { currentRequestId, abortController } = chat.conversationState;
+    this.protocolImport = { id, currentRequestId };
+    try {
+      chat.addMessageToChat(copy('Extract a PDF draft for Protocol Manager.'), 'user');
+      chat.showTypingIndicator();
+      let result;
+      try {
+        result = await chat.services.protocol.extractPdfDraft(item.input, abortController.signal);
+      } catch (error) {
+        const status = Number.isInteger(error.status) ? ` (HTTP ${error.status})` : '';
+        let message = copy('Workspace AI extraction failed.') + status;
+        if (error.isTimeout) message = 'Workspace AI extraction timed out.';
+        if (error.code === 'LLM_RECIPIENT') message = error.message;
+        result = { error: message };
+      }
+      if (abortController.signal.aborted) result = { error: 'Workspace AI extraction cancelled or expired.' };
+      const delivered = await respond(result);
+      if (chat.conversationState.currentRequestId !== currentRequestId) return;
+      const failure = result.error || (!delivered && 'The source document changed. Try again.');
+      chat.addMessageToChat(copy(failure || 'Draft sent to Protocol Manager. Review it before saving.'), 'assistant', !!failure);
+      chat.observeRuntimeReceipt(currentRequestId, receipt =>
+        receipt.finish(failure ? 'failed' : 'completed', failure ? 'request_failed' : 'final_response')
+      );
+    } finally {
+      if (this.protocolImport?.id === id) this.protocolImport = null;
+      if (chat.conversationState.currentRequestId === currentRequestId) {
+        chat.removeTypingIndicator();
+        chat.endConversation(currentRequestId);
+      }
+    }
+  }
+
   wireIpcListeners() {
     if (!this.ipc?.on) return;
 
@@ -2146,7 +2202,23 @@ class WorkspaceChatHost {
       this.closeKnowledgeDrawer();
       chat.protocolReferences.add(id);
     });
+    this.ipc.on('workspace-chat:protocol-cancel', (_event, id) => {
+      if (this.protocolImport?.id === id &&
+          this.protocolImport.currentRequestId === this.chatManager.conversationState.currentRequestId) {
+        this.chatManager.abortCurrentConversation();
+      }
+    });
     this.ipc.on('workspace-chat:delivery', async (_event, { id, kind, windowId }) => {
+      if (kind === 'protocol-import') {
+        try {
+          await this.handleProtocolImport(id);
+        } catch {
+          const error = 'Workspace AI extraction failed.';
+          this.showToast(error, 'error');
+          await this.ipc.invoke('workspace-chat:protocol-result', { id, result: { error } }).catch(() => {});
+        }
+        return;
+      }
       const chat = this.chatManager;
       const sending = kind === 'send';
       const scope = chat.getWorkspaceScope();

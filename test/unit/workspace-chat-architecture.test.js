@@ -1573,6 +1573,55 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(win.document.getElementById('tasksPanel').style.display).not.toBe('none');
     expect(toggleTasksBtn.getAttribute('aria-pressed')).toBe('true');
 
+    // A document task uses this chat's live model and leaves the composer intact.
+    const listeners = new Map();
+    host.ipc = { ...win.ipcRenderer, on: (name, fn) => listeners.set(name, fn) };
+    host.wireIpcListeners();
+    const deliver = listeners.get('workspace-chat:delivery');
+    const invoke = win.ipcRenderer.invoke;
+    const results = [];
+    host.ipc.invoke = async (name, args) => {
+      if (name === 'workspace-chat:accept') {
+        return { kind: 'protocol-import', input: { text: 'private PDF excerpt', draft: { name: 'Original' } } };
+      }
+      if (name === 'workspace-chat:protocol-result') {
+        results.push(args.result);
+        return true;
+      }
+      return invoke(name, args);
+    };
+    const model = host.chatManager.llmConfigManager;
+    const send = vi.spyOn(model, 'sendMessageWithHistory').mockResolvedValue('{"id":"sample","name":"Updated"}');
+    draftInput.value = 'Pending composer text';
+    await deliver({}, { id: 'pdf', kind: 'protocol-import' });
+    expect(results[0]).toMatchObject({ protocol: { name: 'Updated' } });
+    expect(send.mock.calls[0][3]).toMatchObject({
+      providerOverride: 'zhongkeyu', modelOverride: 'deepseek-v4.1-flash', disableFallback: true,
+    });
+    expect(draftInput.value).toBe('Pending composer text');
+    expect(chatMessages.textContent).toContain('Protocol Manager');
+    expect(JSON.stringify(host.chatManager.configManager.getChatHistory())).not.toContain('private PDF excerpt');
+    expect(host.chatManager.conversationState.isProcessing).toBe(false);
+    send.mockResolvedValueOnce('invalid');
+    await deliver({}, { id: 'invalid', kind: 'protocol-import' });
+    expect(results[1]?.error).toContain('invalid protocol draft');
+    send.mockResolvedValueOnce({ content: 'partial', finish_reason: 'length' }).mockResolvedValueOnce('{"name":"Recovered"}');
+    const retry = vi.spyOn(model, 'getTruncationRetryOptions').mockReturnValue({ maxOutputTokensOverride: 8192 });
+    await deliver({}, { id: 'retry', kind: 'protocol-import' });
+    expect(results[2]?.protocol?.name).toBe('Recovered');
+    expect(send.mock.calls.at(-1)[3].maxOutputTokensOverride).toBe(8192);
+    retry.mockRestore();
+    send.mockImplementationOnce(async (_messages, _context, _memory, options) => {
+      listeners.get('workspace-chat:protocol-cancel')({}, 'stop');
+      expect(options.signal.aborted).toBe(true);
+      return '{"name":"Too late"}';
+    });
+    await deliver({}, { id: 'stop', kind: 'protocol-import' });
+    expect(results[3]?.error).toContain('cancelled');
+    expect(host.chatManager.conversationState.isProcessing).toBe(false);
+    send.mockRestore();
+    host.ipc = win.ipcRenderer;
+
     // Verify headless ChatManager UI methods (used by Benchmark in workspace genome tabs)
     // do not throw when #chatMessages is absent.
     win.document.getElementById('llmChatPanel').remove();

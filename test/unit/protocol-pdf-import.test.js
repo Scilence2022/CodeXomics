@@ -472,6 +472,26 @@ ddH2O                 补足至 20 μL
       expect(document.querySelectorAll('[data-pdf-tab]')).toHaveLength(2);
       expect(document.getElementById('pdfEdVendor').value).toBe('Vazyme');
 
+      let respond;
+      api.extractProtocolWithAI = vi.fn(() => new Promise(resolve => {
+        respond = resolve;
+      }));
+      const pending = ui.runAiExtractForCurrentPdf();
+      expect(document.getElementById('pdfEdVendor').disabled).toBe(true);
+      document.querySelector('[data-pdf-tab="1"]').click();
+      document.getElementById('pdfEdVendor').value = 'Unsaved second edit';
+      respond({ protocol: { ...parsedA.protocol, vendor: 'Updated vendor' } });
+      await pending;
+      expect(document.getElementById('pdfEdVendor').value).toBe('Unsaved second edit');
+      document.querySelector('[data-pdf-tab="0"]').click();
+      expect(document.getElementById('pdfEdVendor').value).toBe('Updated vendor');
+      expect(savedBatchSpy).not.toHaveBeenCalled();
+      api.extractProtocolWithAI.mockResolvedValueOnce({ error: 'Cancelled' });
+      await ui.runAiExtractForCurrentPdf();
+      expect(document.getElementById('pdfEdVendor').value).toBe('Updated vendor');
+      expect(document.getElementById('pdfEdVendor').disabled).toBe(false);
+      expect(document.getElementById('pmDetailBody').textContent).toContain('Cancelled');
+
       // Edit vendor & first step in UI form, then save all
       document.getElementById('pdfEdVendor').value = 'Vazyme Biotech';
       const firstStep = document.querySelector('#pdfStepsEditor textarea[data-step-idx="0"]');

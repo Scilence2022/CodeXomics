@@ -1214,35 +1214,33 @@ class ProtocolManagerUI {
 
   async runAiExtractForCurrentPdf() {
     const item = this.pdfImportItems[this.pdfImportIndex];
-    const Parser = typeof window !== 'undefined' ? window.ProtocolPdfParser : null;
-    if (!item || !item.rawTextExcerpt || !Parser) return;
-
-    this.syncCurrentPdfDraftFromForm();
+    if (!item?.rawTextExcerpt || !item.draft) return;
+    if (this.pdfImportItems.some(entry => entry.aiBusy)) {
+      this.setStatus(this.copy('Workspace AI is busy. Try again when the response finishes.'));
+      return;
+    }
+    const synced = this.syncCurrentPdfDraftFromForm();
+    if (!synced.ok) {
+      this.setStatus(synced.error);
+      return;
+    }
     item.aiBusy = true;
     item.aiError = '';
     this.renderPdfImportWorkbench();
-    this.setStatus(this.copy('Running AI deep extraction on {{file}}…', { file: item.fileName }));
+    this.setStatus(this.copy('Workspace AI is reading {{file}}…', { file: item.fileName }));
 
     try {
       const result = await this.api.extractProtocolWithAI({
         text: item.rawTextExcerpt,
-        draft: item.draft || {},
+        draft: item.draft,
         fileName: item.fileName,
       });
-      if (!result.configured) {
-        item.aiError = this.copy('No LLM provider is configured. Configure an AI model in Settings, or edit the auto-detected fields directly.');
-        this.setStatus(item.aiError);
-        return;
-      }
-
-      const rawText = result.text;
-      const existingIds = Object.keys(this.snapshot?.protocolsById || {});
-      const merged = Parser.mergeAiExtractedProtocol(item.draft || {}, rawText, { existingIds });
-      if (!merged.success || !merged.protocol) {
-        item.aiError = merged.error || this.copy('AI extraction returned an invalid protocol format.');
-        this.setStatus(item.aiError);
+      if (!this.isPdfImportMode || !this.pdfImportItems.includes(item)) return;
+      if (!result?.protocol) {
+        item.aiError = this.copy(result?.error || 'Workspace AI extraction failed.');
       } else {
-        item.draft = merged.protocol;
+        item.draft = result.protocol;
+        item.saved = false;
         item.aiEnhanced = true;
         item.aiError = '';
         if (item.extractionMeta) {
@@ -1251,21 +1249,22 @@ class ProtocolManagerUI {
             ...(item.extractionMeta.confidence || {}),
             vendor: 'high',
             category: 'high',
-            hasCatalogNumber: Boolean(merged.protocol.catalogNumber),
-            componentCount: (merged.protocol.benchTemplate?.components || []).length,
-            stepCount: (merged.protocol.benchTemplate?.procedureSteps || []).length,
-            incubationCount: (merged.protocol.benchTemplate?.incubation || []).length,
-            hasThermocycler: Boolean(merged.protocol.benchTemplate?.thermocycler),
+            hasCatalogNumber: Boolean(result.protocol.catalogNumber),
+            componentCount: (result.protocol.benchTemplate?.components || []).length,
+            stepCount: (result.protocol.benchTemplate?.procedureSteps || []).length,
+            incubationCount: (result.protocol.benchTemplate?.incubation || []).length,
+            hasThermocycler: Boolean(result.protocol.benchTemplate?.thermocycler),
           };
         }
-        this.setStatus(this.copy('AI deep extraction completed for {{file}}.', { file: item.fileName }));
       }
-    } catch (error) {
-      item.aiError = `AI extraction failed: ${error.message}`;
-      this.setStatus(item.aiError);
+    } catch {
+      item.aiError = this.copy('Workspace AI extraction failed.');
     } finally {
       item.aiBusy = false;
-      this.renderPdfImportWorkbench();
+      if (this.isPdfImportMode && this.pdfImportItems.includes(item)) {
+        if (this.pdfImportItems[this.pdfImportIndex] === item) this.renderPdfImportWorkbench();
+        this.setStatus(item.aiError || this.copy('AI deep extraction completed for {{file}}.', { file: item.fileName }));
+      }
     }
   }
 
@@ -1482,7 +1481,7 @@ class ProtocolManagerUI {
         <div class="pm-pdf-banner-actions">
           <button type="button" class="pm-btn pm-btn-sm" id="pdfAiExtractBtn"${item.aiBusy || !item.rawTextExcerpt ? ' disabled' : ''}>
             <i class="fas ${item.aiBusy ? 'fa-spinner fa-spin' : 'fa-magic'}"></i>
-            <span data-i18n-copy>${item.aiBusy ? 'AI Extracting…' : 'AI Deep Extract'}</span>
+            <span data-i18n-copy>${item.aiBusy ? 'Extracting in Workspace AI…' : 'AI Deep Extract'}</span>
           </button>
         </div>
       </div>
@@ -1598,6 +1597,14 @@ class ProtocolManagerUI {
 
     this._bindPdfQueueButtons(body);
 
+    // Keep the source draft stable until the result returns. Other PDF tabs
+    // remain editable and must not be re-rendered when this one finishes.
+    if (item.aiBusy) {
+      for (const control of body.querySelectorAll('input, textarea, select, button')) {
+        if (!control.matches('[data-pdf-tab], #pdfCancelBtn')) control.disabled = true;
+      }
+    }
+
     document.getElementById('pdfAiExtractBtn')?.addEventListener('click', () => {
       this.runAiExtractForCurrentPdf();
     });
@@ -1693,6 +1700,9 @@ class ProtocolManagerUI {
     });
 
     document.getElementById('pdfCancelBtn')?.addEventListener('click', () => {
+      if (this.pdfImportItems.some(item => item.aiBusy)) {
+        this.api.cancelProtocolExtraction().catch(() => this.setStatus(this.copy('Workspace AI extraction failed.')));
+      }
       this.isPdfImportMode = false;
       this.pdfImportItems = [];
       this.pdfImportIndex = 0;
@@ -1704,7 +1714,7 @@ class ProtocolManagerUI {
     const item = this.pdfImportItems[this.pdfImportIndex];
     const errEl = document.getElementById('pdfSaveError');
     if (errEl) errEl.textContent = '';
-    if (!item?.draft) return;
+    if (!item?.draft || item.aiBusy) return;
 
     const synced = this.syncCurrentPdfDraftFromForm();
     if (!synced.ok) {
@@ -1740,6 +1750,10 @@ class ProtocolManagerUI {
   }
 
   async saveAllPdfDrafts() {
+    if (this.pdfImportItems.some(entry => entry.aiBusy)) {
+      this.setStatus(this.copy('Workspace AI is busy. Try again when the response finishes.'));
+      return;
+    }
     const errEl = document.getElementById('pdfSaveError');
     if (errEl) errEl.textContent = '';
     const synced = this.syncCurrentPdfDraftFromForm();
