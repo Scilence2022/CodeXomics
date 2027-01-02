@@ -359,6 +359,57 @@ class RuntimeReceipt {
     this.touch();
   }
 
+  /**
+   * Record allowlisted, bounded live stage/iteration progress from an active
+   * experiment design workflow. Never stores raw sequences, arguments, or errors.
+   */
+  workflowProgress(event) {
+    if (!event || typeof event !== 'object') return;
+    const allowedStages = [
+      'plan_and_protocols',
+      'design_and_optimize',
+      'diagnostic_digest_optimization',
+      'gel_simulation',
+      'construct_tab',
+      'save_primers',
+      'export_report',
+      'project_record',
+      'resume_from_artifact',
+      'batch_target',
+    ];
+    const allowedMethods = [
+      'auto',
+      'restriction_insertion',
+      'golden_gate',
+      'nebuilder',
+      'gibson',
+      'in_fusion',
+      'overlap_pcr',
+      'gateway_bp',
+      'gateway_lr',
+      'mutagenesis',
+      'oligo_annealing',
+      'pcr',
+      'diagnostic_digest',
+    ];
+    const stage = RuntimeReceipt.pick(event.stage, allowedStages);
+    if (stage === 'unknown') return;
+    const count = RuntimeReceipt.count;
+    this.receipt.workflowProgress = {
+      stage,
+      ...(event.method && { method: RuntimeReceipt.pick(event.method, allowedMethods) }),
+      ...(event.stageIndex != null && { stageIndex: count(event.stageIndex) }),
+      ...(event.totalStages != null && { totalStages: count(event.totalStages) }),
+      ...(event.iteration != null && { iteration: count(event.iteration) }),
+      ...(event.maxIterations != null && { maxIterations: count(event.maxIterations) }),
+      ...(event.targetIndex != null && { targetIndex: count(event.targetIndex) }),
+      ...(event.totalTargets != null && { totalTargets: count(event.totalTargets) }),
+      ...(event.status && { status: RuntimeReceipt.pick(event.status, ['running', 'completed', 'skipped', 'failed']) }),
+      observedAt: new Date().toISOString(),
+    };
+    this.touch();
+  }
+
   response(number, analysis, waitMs) {
     const round = this.receipt.rounds.find(item => item.round === number);
     if (!round || round.responseObserved || !analysis || typeof analysis !== 'object') return;

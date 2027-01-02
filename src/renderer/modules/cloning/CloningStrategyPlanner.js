@@ -430,7 +430,7 @@ class CloningStrategyPlanner {
     const n = seq.length;
     if (!n || !Array.isArray(features) || !features.length) return null;
     const pos = Math.max(1, Math.min(n, Math.floor(Number(insertionPosition) || 1)));
-    const tagPattern = /\b(his|6xhis|his6|gst|flag|gfp|egfp|mcherry|mbp|sumo|myc|ha|strep|trx|v5|tag|lacz)\b/i;
+    const tagPattern = /(?:^|[^a-z0-9])(his6?|6xhis|gst|flag|gfp|egfp|mcherry|mbp|sumo|myc|ha|strep|trx|v5|tag|lacz)(?:$|[^a-z0-9])/i;
 
     const nearby = { upstreamTags: [], downstreamTags: [], promoters: [] };
     for (const f of features) {

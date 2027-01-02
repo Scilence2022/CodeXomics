@@ -543,6 +543,13 @@ class CloningProtocolGenerator {
     const transProto = protocols?.transformation || null;
     const hasCustomProtocols = Boolean(Evaluator && (pcrProto || asmProto || digestProto || mutProto || crisprProto || transProto));
     const op = String(method || construct?.operation || 'nebuilder').toLowerCase();
+    const meta = construct?.metadata || {};
+    const Cloning =
+      typeof window !== 'undefined' && window.CloningOperations
+        ? window.CloningOperations
+        : typeof require === 'function'
+          ? require('../CloningOperations')
+          : null;
     const constructName = construct?.name || 'recombinant_construct';
     const constructId = construct?.constructId || null;
     const constructLength = construct?.length || construct?.sequence?.length || 0;
@@ -750,6 +757,16 @@ class CloningProtocolGenerator {
         perFragmentSchedule.push(
           `Vector backbone inverse PCR (${effVectorAmpliconBp} bp amplicon): extension ${vecExt} s; treat with DpnI (1 µL, 37°C 15–30 min) to digest circular plasmid template before purification.`
         );
+      } else if (meta.linearizationEnzyme && ['nebuilder', 'gibson', 'in_fusion'].includes(op)) {
+        const linProf = typeof Cloning?.enzymeDatabase === 'function' ? Cloning.enzymeDatabase().getReactionProfile?.(meta.linearizationEnzyme) : null;
+        perFragmentSchedule.push(
+          `Vector linearization by single restriction digest: digest parental vector with ${meta.linearizationEnzyme} (${linProf?.buffer || 'rCutSmart'} buffer, ${linProf?.tempC || 37}°C for 1 h), heat-inactivate or column-purify linear backbone before assembly.`
+        );
+      }
+      if (Number.isFinite(meta.unifiedTaC) && partCount > 1) {
+        perFragmentSchedule.push(
+          `Unified multi-part annealing temperature: ${meta.unifiedTaC}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
+        );
       }
       const pcrCountLabel =
         partCount > 1
@@ -787,6 +804,16 @@ class CloningProtocolGenerator {
       if (effVectorPrep === 'pcr' && effVectorAmpliconBp) {
         perFragmentSchedule.push(
           `Vector backbone inverse PCR (${effVectorAmpliconBp} bp amplicon): 72°C extension ${this._extensionSeconds(effVectorAmpliconBp, 30, 20)} s (30 s/kb) + DpnI digest (1 µL, 37°C 15–30 min) to remove circular parental plasmid.`
+        );
+      } else if (meta.linearizationEnzyme && ['nebuilder', 'gibson', 'in_fusion'].includes(op)) {
+        const linProf = typeof Cloning?.enzymeDatabase === 'function' ? Cloning.enzymeDatabase().getReactionProfile?.(meta.linearizationEnzyme) : null;
+        perFragmentSchedule.push(
+          `Vector linearization by single restriction digest: digest parental vector with ${meta.linearizationEnzyme} (${linProf?.buffer || 'rCutSmart'} buffer, ${linProf?.tempC || 37}°C for 1 h) and column-purify linear backbone before assembly.`
+        );
+      }
+      if (Number.isFinite(meta.unifiedTaC) && partCount > 1) {
+        perFragmentSchedule.push(
+          `Unified multi-part annealing temperature: ${meta.unifiedTaC}°C${Number.isFinite(meta.taSpreadC) ? ` (cross-reaction spread ΔTa = ${meta.taSpreadC}°C)` : ''} — all part PCRs can run simultaneously on one thermocycler block.`
         );
       }
       const titleSuffix =

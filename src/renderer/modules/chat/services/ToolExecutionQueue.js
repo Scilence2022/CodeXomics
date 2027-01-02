@@ -569,10 +569,18 @@ class ToolExecutionQueue {
         const executionStart = Date.now();
         const key = ToolExecutionQueue.paperDownloadKey(tool.tool_name, executionParameters);
         const prior = key && papers.get(key);
+        const onProgress = event => {
+          try {
+            chat.runtimeReceipt?.workflowProgress?.(event);
+          } catch {
+            /* progress notifications must never throw */
+          }
+        };
         const result = prior
           ? { ...prior, reused: true }
           : await chat.executeToolByName(tool.tool_name, executionParameters, {
               signal: options.abortController?.signal,
+              onProgress,
               ...(tool.reviewedAt ? { reviewedAt: tool.reviewedAt } : {}),
             });
         if (key && result && result.errorCode !== 'DOWNLOAD_SOURCE_FAILED') papers.set(key, result);

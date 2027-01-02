@@ -948,4 +948,128 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
     });
     expect(ctxRisk.getAutonomousDesignContextString()).toBe('');
   });
+
+  it('auto-detects vector N-terminal fusion tag frameshift, simulates single-digest linearization, merges proximal <=15 bp SDM sites, runs multi-part Pareto ranking, and streams live RuntimeReceipt progress', async () => {
+    // 1. Auto-detected vector N-terminal His6 tag frameshift (without manual fusionLeadingSeq!)
+    const hisTagOutOfFrame = 'ATGCACCACCACCACCACCAC' + 'A'; // 22 nt (+1 frameshift)
+    const pre = scrubSites(makeDna(600, 191), ggForbidden);
+    const post = scrubSites(makeDna(700, 192), ggForbidden);
+    const vecFusion = pre + hisTagOutOfFrame + post;
+    const tagStart = pre.length + 1;
+    const tagEnd = pre.length + hisTagOutOfFrame.length;
+    const insertPos = tagEnd + 1;
+    const insCds = makeCds(95, 193, ggForbidden);
+    const insProt = CloningStrategyPlanner.translateDNA(insCds, 0).replace(/\*$/, '');
+
+    const fusionRes = ClosedLoopRefiner.run({
+      vector: {
+        name: 'pHisAuto',
+        sequence: vecFusion,
+        topology: 'circular',
+        features: [{ type: 'misc_feature', name: 'His6_tag', start: tagStart, end: tagEnd, strand: 1 }],
+      },
+      insert: { name: 'fusionTarget', sequence: insCds },
+      method: 'nebuilder',
+      goal: 'fusion_n_term',
+      insertionPosition: insertPos,
+      expectedProtein: insProt,
+      maxIterations: 6,
+    });
+    expect(fusionRes.success).toBe(true);
+    expect(fusionRes.autoFusionTagDetected?.tag).toBe('His6_tag');
+    expect(fusionRes.repaired).toBe(true);
+    const tagIdx = fusionRes.construct.sequence.indexOf(hisTagOutOfFrame);
+    expect(tagIdx).toBeGreaterThanOrEqual(0);
+    const fusedProt = CloningStrategyPlanner.translateDNA(fusionRes.construct.sequence.slice(tagIdx), 0);
+    expect(fusedProt.startsWith('MHHHHHH')).toBe(true);
+    expect(fusedProt).toContain(insProt);
+
+    // 2. Single-digest vector linearization on MCS vector renders concrete digest instructions in report
+    const mcsVec =
+      scrubSites(makeDna(700, 194), ggForbidden) +
+      'GAATTC' +
+      scrubSites(makeDna(700, 195), ggForbidden);
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+    const linRes = await svc.designAndVerifyCloning({
+      vector: { name: 'pEcoLin', sequence: mcsVec, topology: 'circular' },
+      insert: { name: 'linGene', sequence: insCds },
+      method: 'nebuilder',
+      vectorPreparation: 'auto',
+    });
+    expect(linRes.success).toBe(true);
+    expect(linRes.linearizationMode).toBe('single_digest');
+    expect(linRes.linearizationEnzyme).toBeTruthy();
+    const linRec = svc.store.get(linRes.constructId);
+    const linReport = CloningProtocolGenerator.generate({ construct: linRec, method: linRec.operation });
+    expect(linReport.markdown).toContain(`digest parental vector with ${linRes.linearizationEnzyme}`);
+
+    // 3. Proximal multi-site SDM (K12A + L14G, only 6 bp apart) merges into ONE composite primer pair
+    const baseCds = makeCds(80, 196, []);
+    // codon 12 = idx 33..36 ('AAA' = K), codon 14 = idx 39..42 ('CTG' = L)
+    const proxCds = baseCds.slice(0, 33) + 'AAA' + baseCds.slice(36, 39) + 'CTG' + baseCds.slice(42);
+    const proxPlasmid = makeDna(600, 197) + proxCds + makeDna(600, 198);
+    const proxSdm = ClosedLoopRefiner.runMutagenesis({
+      template: {
+        name: 'pProxMut',
+        sequence: proxPlasmid,
+        topology: 'circular',
+        features: [{ type: 'CDS', name: 'targetCds', start: 601, end: 600 + proxCds.length, strand: 1 }],
+      },
+      mutations: ['K12A', 'L14G'],
+    });
+    expect(proxSdm.success).toBe(true);
+    expect(proxSdm.mergedProximalClusters).toBe(1);
+    expect(proxSdm.reactionCount).toBe(1);
+    const proxTranslated = CloningStrategyPlanner.translateDNA(
+      proxSdm.construct.sequence.slice(600, 600 + proxCds.length),
+      0
+    );
+    expect(proxTranslated[11]).toBe('A');
+    expect(proxTranslated[13]).toBe('G');
+
+    // 4. Multi-part Pareto ranking + unifiedTaC + protocol compatibility warnings
+    const partA = makeCds(95, 199, ggForbidden);
+    const partB = makeCds(90, 200, ggForbidden);
+    const mpPareto = ClosedLoopRefiner.runMultiPartPareto({
+      vector: { name: 'pMPPareto', sequence: cleanVec, topology: 'circular' },
+      parts: [
+        { name: 'partA', sequence: partA },
+        { name: 'partB', sequence: partB },
+      ],
+      method: 'auto',
+      protocols: {
+        assembly: {
+          compatibility: { partCountRange: [1, 1], maxConstructBp: 1000 },
+        },
+      },
+    });
+    expect(mpPareto.success).toBe(true);
+    expect(mpPareto.strategySelectionSource).toBe('pareto_multi_strategy');
+    expect(Array.isArray(mpPareto.candidateComparison)).toBe(true);
+    expect(mpPareto.candidateComparison.length).toBe(3);
+    expect(Number.isFinite(mpPareto.unifiedTaC)).toBe(true);
+    expect(mpPareto.protocolCompatibilityWarnings?.length).toBeGreaterThanOrEqual(2);
+
+    // 5. RuntimeReceipt.workflowProgress records allowlisted stage/iteration telemetry & WorkflowProgressView renders it
+    const RuntimeReceipt = require('../../src/renderer/modules/chat/services/RuntimeReceipt');
+    const WorkflowProgressView = require('../../src/renderer/modules/chat/services/WorkflowProgressView');
+    const rr = new RuntimeReceipt({ turnId: 'turn_wf_1', source: 'chatbox', permissionMode: 'design_auto' });
+    rr.begin('active', 1, 'disabled', 6);
+    rr.workflowProgress({
+      stage: 'design_and_optimize',
+      method: 'nebuilder',
+      iteration: 2,
+      maxIterations: 6,
+      secretRawSeq: 'ATGCGATCG', // must be ignored/stripped!
+    });
+    const snap = rr.snapshot();
+    expect(snap.workflowProgress.stage).toBe('design_and_optimize');
+    expect(snap.workflowProgress.method).toBe('nebuilder');
+    expect(snap.workflowProgress.iteration).toBe(2);
+    expect(snap.workflowProgress.secretRawSeq).toBeUndefined();
+
+    const copyPanel = WorkflowProgressView.createCopyPanel(snap);
+    expect(copyPanel.textContent).toContain('Workflow stage');
+    expect(copyPanel.textContent).toContain('design_and_optimize · nebuilder · iter 2/6');
+  });
 });

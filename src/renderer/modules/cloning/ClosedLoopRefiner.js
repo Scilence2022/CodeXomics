@@ -214,6 +214,97 @@ class ClosedLoopRefiner {
   }
 
   /**
+   * Multi-strategy Pareto comparison for multi-part assemblies (2..8 parts):
+   * simulates Golden Gate, NEBuilder HiFi, and In-Fusion independently and picks
+   * the highest composite wet-lab utility winner.
+   */
+  static runMultiPartPareto(options = {}) {
+    const { Planner } = this._getDeps();
+    const pinned = Planner.deriveProtocolStrategyConstraint(options.protocols);
+    const requestedMethod = options.method || 'auto';
+    if ((requestedMethod && requestedMethod !== 'auto') || pinned) {
+      return this.runMultiPart(options);
+    }
+
+    const candidates = ['golden_gate', 'nebuilder', 'in_fusion'];
+    const scoreUtility = res => {
+      if (!res?.construct || !res.verification) return -1000;
+      const v = res.verification;
+      if (!v.passed || v.failCount > 0 || v.notEvaluatedCount > 0) {
+        return -500 - (v.failCount || 1) * 100 - (v.notEvaluatedCount || 0) * 50;
+      }
+      let u = 100;
+      u -= (v.warnCount || 0) * 15;
+      u -= (Array.isArray(res.domestication) ? res.domestication.length : 0) * 6;
+      const oligos = [
+        res.vectorPrimers?.forward,
+        res.vectorPrimers?.reverse,
+        ...(res.partPrimers || []).flatMap(p => [p?.forward, p?.reverse]),
+      ].filter(Boolean);
+      const maxLen = oligos.reduce((m, p) => Math.max(m, p.length || p.sequence?.length || 0), 0);
+      if (maxLen > 60) u -= (maxLen - 60) * 0.5;
+      if (res.vectorPreparation === 'pcr') u -= 4;
+      if (Number.isFinite(res.taSpreadC) && res.taSpreadC <= 3.0) u += 3;
+      if (Array.isArray(res.protocolCompatibilityWarnings) && res.protocolCompatibilityWarnings.length) {
+        u -= res.protocolCompatibilityWarnings.length * 8;
+      }
+      return Number(u.toFixed(2));
+    };
+
+    const evaluated = [];
+    for (const candidateMethod of candidates) {
+      options.signal?.throwIfAborted?.();
+      const res = this.runMultiPart({
+        ...options,
+        method: candidateMethod,
+        allowStrategyFallback: false,
+        maxIterations: Math.min(4, Number(options.maxIterations) || 6),
+      });
+      const utilityScore = scoreUtility(res);
+      const oligos = [
+        res.vectorPrimers?.forward,
+        res.vectorPrimers?.reverse,
+        ...(res.partPrimers || []).flatMap(p => [p?.forward, p?.reverse]),
+      ].filter(Boolean);
+      evaluated.push({
+        method: candidateMethod,
+        utilityScore,
+        result: res,
+        summary: {
+          method: candidateMethod,
+          passed: Boolean(res.success && res.verification?.passed),
+          status: res.status,
+          failCount: res.verification?.failCount ?? 1,
+          warnCount: res.verification?.warnCount ?? 0,
+          penaltyScore: res.verification?.penaltyScore ?? null,
+          domesticationCount: Array.isArray(res.domestication) ? res.domestication.length : 0,
+          vectorPreparation: res.vectorPreparation || 'linearized',
+          oligoCount: oligos.length,
+          maxOligoLengthNt: oligos.reduce((m, p) => Math.max(m, p.length || p.sequence?.length || 0), 0),
+          unifiedTaC: res.unifiedTaC ?? null,
+          utilityScore,
+        },
+      });
+    }
+
+    evaluated.sort((a, b) => b.utilityScore - a.utilityScore);
+    const winner = evaluated[0];
+    if (!winner?.result?.success) {
+      const fallback = this.runMultiPart(options);
+      return {
+        ...fallback,
+        candidateComparison: evaluated.map(e => e.summary),
+      };
+    }
+
+    return {
+      ...winner.result,
+      strategySelectionSource: 'pareto_multi_strategy',
+      candidateComparison: evaluated.map(e => ({ ...e.summary, selected: e.method === winner.method })),
+    };
+  }
+
+  /**
    * Run autonomous closed-loop cloning design, simulation, verification, and refinement.
    */
   static run({
@@ -421,6 +512,44 @@ class ClosedLoopRefiner {
         ? Planner.detectVectorFusionContext(vecSeq, vecFeatures, resolvedInsertionPosition)
         : null;
 
+    // Auto-derive vector N-term / C-term fusion tag context when user requests fusion
+    // or an annotated fusion tag sits immediately adjacent (<=24 bp) to the insertion site.
+    let effectiveFusionLeadingSeq = fusionLeadingSeq ? String(fusionLeadingSeq) : '';
+    let effectiveFusionTrailingSeq = fusionTrailingSeq ? String(fusionTrailingSeq) : '';
+    let autoFusionTagDetected = null;
+    if (!effectiveFusionLeadingSeq && vectorFusionContext?.upstreamTags?.length) {
+      const nearestUp = vectorFusionContext.upstreamTags
+        .slice()
+        .sort((a, b) => a.distanceBp - b.distanceBp)[0];
+      if (
+        nearestUp &&
+        (goal === 'fusion_n_term' || (goal === 'expression' && nearestUp.distanceBp <= 24)) &&
+        nearestUp.start < resolvedInsertionPosition &&
+        resolvedInsertionPosition - nearestUp.start <= 150
+      ) {
+        effectiveFusionLeadingSeq = vecSeq.slice(nearestUp.start - 1, resolvedInsertionPosition - 1);
+        autoFusionTagDetected = { side: 'N-term', tag: nearestUp.name, distanceBp: nearestUp.distanceBp };
+      }
+    }
+    if (!effectiveFusionTrailingSeq && vectorFusionContext?.downstreamTags?.length) {
+      const nearestDown = vectorFusionContext.downstreamTags
+        .slice()
+        .sort((a, b) => a.distanceBp - b.distanceBp)[0];
+      if (
+        nearestDown &&
+        (goal === 'fusion_c_term' || (goal === 'expression' && nearestDown.distanceBp <= 24)) &&
+        nearestDown.end >= resolvedInsertionPosition &&
+        nearestDown.end - resolvedInsertionPosition <= 150
+      ) {
+        effectiveFusionTrailingSeq = vecSeq.slice(resolvedInsertionPosition - 1, nearestDown.end);
+        autoFusionTagDetected = autoFusionTagDetected || { side: 'C-term', tag: nearestDown.name, distanceBp: nearestDown.distanceBp };
+      }
+    }
+    const plannedLinearizeEnzyme =
+      resolvedVectorPrep !== 'pcr' && seamlessPlan?.linearizationMode === 'single_digest'
+        ? seamlessPlan.linearizationEnzyme || null
+        : null;
+
     // Working mutable refinement state
     const state = {
       method: workingMethod,
@@ -436,6 +565,7 @@ class ClosedLoopRefiner {
             : (Cloning.HIGH_FIDELITY_4BP_OVERHANGS || ['GGAG', 'CGCT']).slice(0, 2),
       insertionPosition: resolvedInsertionPosition,
       hasExplicitInsertionPosition: hasNum(insertionPosition),
+      linearizationEnzyme: plannedLinearizeEnzyme,
       overlapLength: Math.max(overlapMin, Math.min(overlapMax, effOverlapLength)),
       overlapMin,
       overlapMax,
@@ -443,9 +573,9 @@ class ClosedLoopRefiner {
       framePad5p: '',
       framePad3p: '',
       stripStopCodon: Boolean(stripStopCodon),
-      isCtermFusion: Boolean(fusionTrailingSeq) || goal === 'fusion_c_term',
-      fusionLeadingLength: fusionLeadingSeq ? String(fusionLeadingSeq).length : 0,
-      hasExplicitFusionOrProtein: Boolean(expectedProtein || fusionLeadingSeq || fusionTrailingSeq),
+      isCtermFusion: Boolean(effectiveFusionTrailingSeq) || goal === 'fusion_c_term',
+      fusionLeadingLength: effectiveFusionLeadingSeq ? effectiveFusionLeadingSeq.length : 0,
+      hasExplicitFusionOrProtein: Boolean(expectedProtein || effectiveFusionLeadingSeq || effectiveFusionTrailingSeq),
       workingInsertSeq: rawInsSeq,
       domesticationLog: [],
       excludePrimerPairs: [],
@@ -521,8 +651,8 @@ class ClosedLoopRefiner {
           insSourceType,
           pcrTemplate,
           goal,
-          fusionLeadingSeq,
-          fusionTrailingSeq,
+          fusionLeadingSeq: effectiveFusionLeadingSeq,
+          fusionTrailingSeq: effectiveFusionTrailingSeq,
           expectedProtein,
           db,
           Cloning,
@@ -708,6 +838,14 @@ class ClosedLoopRefiner {
       construct: final.construct,
       primers: final.primers,
       vectorPreparation: final.vectorPcr ? 'pcr' : state.vectorPreparation === 'pcr' ? 'pcr' : 'linearized',
+      linearizationMode: final.vectorPcr
+        ? 'inverse_pcr'
+        : final.linearizationEnzyme
+          ? 'single_digest'
+          : state.vectorPreparation === 'pcr'
+            ? 'inverse_pcr'
+            : 'prelinearized',
+      linearizationEnzyme: final.vectorPcr ? null : final.linearizationEnzyme || null,
       vectorPrimers: final.vectorPrimers || null,
       vectorPcr: final.vectorPcr
         ? {
@@ -718,6 +856,7 @@ class ClosedLoopRefiner {
           }
         : null,
       ...(vectorFusionContext ? { vectorFusionContext } : {}),
+      ...(autoFusionTagDetected ? { autoFusionTagDetected } : {}),
       verificationPrimers,
       pcrAmplicon: final.pcrResult
         ? {
@@ -855,6 +994,7 @@ class ClosedLoopRefiner {
     let pcrResult = null;
     let vectorPrimers = null;
     let vectorPcr = null;
+    let usedLinearizationEnzyme = null;
     let construct = null;
     let fusionStart = null;
     let fusionEnd = null;
@@ -1168,6 +1308,39 @@ class ClosedLoopRefiner {
         vectorPcr = vecPrep.vectorPcr;
         linearizedVec = vecPrep.linearizedVec;
         mappedVecFeatures = vecPrep.mappedFeatures;
+      } else if (
+        state.linearizationEnzyme &&
+        state.overlapShift === 0 &&
+        !state.hasExplicitInsertionPosition &&
+        !state.hasExplicitFusionOrProtein &&
+        vecTopology === 'circular'
+      ) {
+        try {
+          const singleDig = Cloning.digest(vecSeq, [state.linearizationEnzyme], {
+            topology: vecTopology,
+            features: vecFeatures,
+            database: db,
+          });
+          const fragSeq = singleDig?.fragments?.length === 1 ? singleDig.fragments[0]?.top || singleDig.fragments[0]?.sequence : null;
+          if (fragSeq) {
+            linearizedVec = fragSeq;
+            mappedVecFeatures = singleDig.fragments[0].features || [];
+            usedLinearizationEnzyme = state.linearizationEnzyme;
+          }
+        } catch {
+          usedLinearizationEnzyme = null;
+        }
+        if (!linearizedVec) {
+          linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
+          mappedVecFeatures = Cloning._mapFeaturesToFragment(
+            vecFeatures,
+            vecSeq.length,
+            pos0,
+            vecSeq.length,
+            true,
+            0
+          ).mapped;
+        }
       } else {
         linearizedVec = vecSeq.slice(pos0) + vecSeq.slice(0, pos0);
         mappedVecFeatures = Cloning._mapFeaturesToFragment(
@@ -1330,6 +1503,7 @@ class ClosedLoopRefiner {
       pcrResult,
       vectorPrimers,
       vectorPcr,
+      linearizationEnzyme: usedLinearizationEnzyme,
       verification,
       padUsed: padBases(framePad5p.length),
     };
@@ -1569,7 +1743,8 @@ class ClosedLoopRefiner {
       codes.has('HAIRPIN_3P_CRITICAL') ||
       codes.has('HETERODIMER_3P_CRITICAL') ||
       codes.has('SELFDIMER_CRITICAL') ||
-      codes.has('TM_MISMATCH_HIGH')
+      codes.has('TM_MISMATCH_HIGH') ||
+      (['nebuilder', 'gibson', 'in_fusion'].includes(state.method) && codes.has('SELFDIMER_MODERATE'))
     ) {
       const vectorDiagFailed = diagnostics.some(
         d =>
@@ -1731,11 +1906,33 @@ class ClosedLoopRefiner {
       : vecProfile.mcsRegion
         ? Math.round((vecProfile.mcsRegion.start + vecProfile.mcsRegion.end) / 2)
         : Math.floor(vecSeq.length / 2);
-    const hasNearbyUniqueCutter = vecProfile.usableUniqueCutters.some(
+    const nearbyCutter = vecProfile.usableUniqueCutters.find(
       e => Math.abs(e.cutPosition - resolvedInsPos) <= 150
     );
+    const hasNearbyUniqueCutter = Boolean(nearbyCutter);
     const autoNeedsVecPcr =
       normalizedVecPrep === 'auto' && seamlessMethods.includes(initialMethod) && !hasNearbyUniqueCutter;
+
+    const protocolCompatibilityWarnings = [];
+    const totalEstimatedBp = vecSeq.length + workingParts.reduce((s, p) => s + p.sequence.length, 0);
+    if (
+      Array.isArray(protoConstraints.assembly.partCountRange) &&
+      protoConstraints.assembly.partCountRange.length >= 2 &&
+      Number.isFinite(protoConstraints.assembly.partCountRange[1]) &&
+      workingParts.length > protoConstraints.assembly.partCountRange[1]
+    ) {
+      protocolCompatibilityWarnings.push(
+        `Part count (${workingParts.length}) exceeds active protocol recommended maximum (${protoConstraints.assembly.partCountRange[1]}).`
+      );
+    }
+    if (
+      Number.isFinite(protoConstraints.assembly.maxConstructBp) &&
+      totalEstimatedBp > protoConstraints.assembly.maxConstructBp
+    ) {
+      protocolCompatibilityWarnings.push(
+        `Estimated construct size (${totalEstimatedBp} bp) exceeds active protocol recommended limit (${protoConstraints.assembly.maxConstructBp} bp).`
+      );
+    }
 
     const junctionCount = workingParts.length + 1;
     const clampedOverlap = Math.max(overlapMin, Math.min(overlapMax, effOverlapLength));
@@ -1745,12 +1942,16 @@ class ClosedLoopRefiner {
       ggEnzymeIdx: initialGgIdx,
       ggEnzyme: fallbackGgEnzymes[initialGgIdx] || 'BsaI',
       insertionPosition: resolvedInsPos,
+      hasExplicitInsertionPosition: hasNum(insertionPosition),
+      linearizationEnzyme: !useVectorPcr && !autoNeedsVecPcr ? nearbyCutter?.name || null : null,
       insertionShift: 0,
       overlapLength: clampedOverlap,
       junctionOverlapLengths: Array(junctionCount).fill(clampedOverlap),
       minPrimerLength: Math.max(15, effMinPrimerLen),
       maxPrimerLength: Math.max(22, effMaxPrimerLen),
       vectorPreparation: useVectorPcr || autoNeedsVecPcr ? 'pcr' : normalizedVecPrep,
+      partTargetTms: new Map(workingParts.map(p => [p.name, effTargetTm])),
+      taConvergedOnce: false,
       excludeVectorPrimerPairs: [],
       excludePartPrimerPairs: new Map(),
       domesticationLog: [],
@@ -1978,7 +2179,7 @@ class ClosedLoopRefiner {
               method: state.method,
               vectorLeftFlank: leftFlank,
               vectorRightFlank: rightFlank,
-              targetTm,
+              targetTm: state.partTargetTms.get(p.name) ?? targetTm,
               minPrimerLength: state.minPrimerLength,
               maxPrimerLength: state.maxPrimerLength,
               excludePairKeys,
@@ -2229,6 +2430,41 @@ class ClosedLoopRefiner {
         }
       }
 
+      // Cross-reaction Unified Annealing Temperature (Ta) convergence:
+      // if all hard gates pass but multi-part PCR reactions span >4°C in recommended Ta,
+      // converge outlier parts toward the median reaction Ta so all PCRs run on one block.
+      if (!repaired && !state.taConvergedOnce && attempt.construct && attempt.verification.failCount === 0) {
+        const rxnTas = [];
+        if (attempt.vectorPrimers && Number.isFinite(attempt.vectorPrimers.recommendedTa)) {
+          rxnTas.push({ part: null, ta: attempt.vectorPrimers.recommendedTa });
+        }
+        for (const pp of attempt.partPrimers || []) {
+          if (Number.isFinite(pp?.recommendedTa)) rxnTas.push({ part: pp.part, ta: pp.recommendedTa });
+        }
+        if (rxnTas.length >= 2) {
+          const sortedTas = rxnTas.map(r => r.ta).sort((a, b) => a - b);
+          const spread = Number((sortedTas[sortedTas.length - 1] - sortedTas[0]).toFixed(2));
+          if (spread > 4.0) {
+            const medianTa = sortedTas[Math.floor(sortedTas.length / 2)];
+            const anchorTm = Math.max(55, Math.min(68, Number((medianTa + 3).toFixed(1))));
+            let adjusted = false;
+            for (const r of rxnTas) {
+              if (r.part && Math.abs(r.ta - medianTa) > 2.0) {
+                state.partTargetTms.set(r.part, anchorTm);
+                adjusted = true;
+              }
+            }
+            if (adjusted) {
+              state.taConvergedOnce = true;
+              actionsTaken.push(
+                `Converged multi-part PCR target Tm toward ${anchorTm}°C (reducing Ta spread from ${spread}°C).`
+              );
+              repaired = true;
+            }
+          }
+        }
+      }
+
       iterations.push({
         iteration: iter,
         method: state.method,
@@ -2290,6 +2526,20 @@ class ClosedLoopRefiner {
       strategyEscalated: state.strategyEscalated,
     });
 
+    const allFinalTas = [
+      ...(final.vectorPrimers && Number.isFinite(final.vectorPrimers.recommendedTa)
+        ? [final.vectorPrimers.recommendedTa]
+        : []),
+      ...(final.partPrimers || []).map(pp => pp?.recommendedTa).filter(Number.isFinite),
+    ];
+    const unifiedTaC = allFinalTas.length
+      ? Number((allFinalTas.reduce((a, b) => a + b, 0) / allFinalTas.length).toFixed(1))
+      : null;
+    const taSpreadC =
+      allFinalTas.length >= 2
+        ? Number((Math.max(...allFinalTas) - Math.min(...allFinalTas)).toFixed(2))
+        : 0;
+
     return {
       success: Boolean(final.construct && final.verification.passed),
       status: final.verification.status,
@@ -2309,7 +2559,18 @@ class ClosedLoopRefiner {
       partCount: workingParts.length,
       partLengthsBp: workingParts.map(p => p.sequence.length),
       junctionOverlapLengths: state.junctionOverlapLengths.slice(),
+      unifiedTaC,
+      taSpreadC,
+      ...(protocolCompatibilityWarnings.length ? { protocolCompatibilityWarnings } : {}),
       vectorPreparation: final.vectorPcr ? 'pcr' : state.vectorPreparation === 'pcr' ? 'pcr' : 'linearized',
+      linearizationMode: final.vectorPcr
+        ? 'inverse_pcr'
+        : state.linearizationEnzyme && state.insertionShift === 0
+          ? 'single_digest'
+          : state.vectorPreparation === 'pcr'
+            ? 'inverse_pcr'
+            : 'prelinearized',
+      linearizationEnzyme: final.vectorPcr ? null : state.linearizationEnzyme || null,
       vectorPrimers: final.vectorPrimers || null,
       vectorPcr: final.vectorPcr
         ? {
@@ -2372,18 +2633,92 @@ class ClosedLoopRefiner {
     }
     const features = Array.isArray(template?.features) ? template.features.map(f => ({ ...f })) : [];
 
-    // Support sequential multi-site mutagenesis when `mutations[]` has >=2 items
+    // Support multi-site mutagenesis when `mutations[]` has >=2 items:
+    //  - Proximal mutations within <=15 bp are merged into ONE composite primer pair (1 PCR)
+    //  - Distant mutations (>15 bp) execute sequentially on canonicalized plasmid coordinates
     if (Array.isArray(mutations) && mutations.length >= 2) {
+      // Pre-resolve every mutation's genomic coordinates on the starting plasmid to cluster proximal sites
+      const preResolved = mutations.map((raw, origIdx) => {
+        const spec = typeof raw === 'string' ? { aaMutation: raw } : { ...(raw || {}) };
+        if (spec.aaMutation) {
+          const resolved = Planner.resolveAminoAcidMutation(seq, {
+            aaMutation: spec.aaMutation,
+            cdsStart: spec.cdsStart ?? null,
+            cdsEnd: spec.cdsEnd ?? null,
+            strand: spec.strand ?? null,
+            features,
+            geneName: spec.geneName || geneName || null,
+            host,
+          });
+          return { origIdx, spec, resolved, position: resolved.position, length: resolved.length, replacement: resolved.replacement };
+        }
+        const position = Number(spec.position);
+        const length = Math.max(0, Math.floor(Number(spec.length) || 1));
+        const replacement = spec.replacement ? Cloning.cleanSequence(spec.replacement, 'Replacement') : '';
+        return { origIdx, spec, resolved: null, position, length, replacement };
+      });
+      preResolved.sort((a, b) => a.position - b.position);
+
+      const clusters = [];
+      for (const item of preResolved) {
+        const prevCluster = clusters[clusters.length - 1];
+        if (prevCluster) {
+          const prevLast = prevCluster[prevCluster.length - 1];
+          const prevEnd = prevLast.position + Math.max(1, prevLast.length) - 1;
+          const gapBp = item.position - prevEnd;
+          if (gapBp >= 1 && gapBp <= 15) {
+            prevCluster.push(item);
+            continue;
+          }
+        }
+        clusters.push([item]);
+      }
+
       let currentTemplate = { ...template, sequence: seq, topology: 'circular', features };
       const allSiteResults = [];
       const combinedIterations = [];
-      for (let i = 0; i < mutations.length; i++) {
+      let mergedProximalClusters = 0;
+      let cumulativeDelta = 0;
+
+      for (let ci = 0; ci < clusters.length; ci++) {
         signal?.throwIfAborted?.();
-        const spec = typeof mutations[i] === 'string' ? { aaMutation: mutations[i] } : mutations[i];
+        const cluster = clusters[ci];
+        let clusterSpec;
+        if (cluster.length === 1) {
+          clusterSpec = cluster[0].spec;
+        } else {
+          mergedProximalClusters += 1;
+          const first = cluster[0];
+          const last = cluster[cluster.length - 1];
+          const spanStart1 = first.position + cumulativeDelta;
+          const spanEnd1 = last.position + Math.max(1, last.length) - 1 + cumulativeDelta;
+          const curSeq = currentTemplate.sequence;
+          let combinedReplacement = '';
+          let cursor1 = spanStart1;
+          for (const m of cluster) {
+            const mStart1 = m.position + cumulativeDelta;
+            const mEnd1 = mStart1 + Math.max(0, m.length);
+            if (mStart1 > cursor1) {
+              combinedReplacement += curSeq.slice(cursor1 - 1, mStart1 - 1);
+            }
+            combinedReplacement += m.replacement || '';
+            cursor1 = mEnd1;
+          }
+          if (cursor1 <= spanEnd1) {
+            combinedReplacement += curSeq.slice(cursor1 - 1, spanEnd1);
+          }
+          clusterSpec = {
+            position: spanStart1,
+            length: spanEnd1 - spanStart1 + 1,
+            replacement: combinedReplacement,
+            compositeLabels: cluster.map(m => m.spec.aaMutation || `pos${m.position}`),
+          };
+        }
+
         const siteRes = this.runMutagenesis({
           template: currentTemplate,
-          mutationSpec: spec,
-          geneName: spec.geneName || geneName,
+          mutationSpec: clusterSpec,
+          geneName: cluster[0].spec.geneName || geneName,
           host,
           primerStyle,
           targetTm,
@@ -2394,19 +2729,33 @@ class ClosedLoopRefiner {
           onProgress,
           database: db,
         });
+        if (cluster.length > 1 && siteRes.mutation) {
+          siteRes.mutation = {
+            ...siteRes.mutation,
+            aaMutation: clusterSpec.compositeLabels.join('+'),
+            compositeMutations: cluster.map(m => m.resolved || m.spec),
+            mergedProximal: true,
+          };
+        }
         allSiteResults.push(siteRes);
         for (const it of siteRes.iterations || []) {
-          combinedIterations.push({ ...it, siteIndex: i + 1, aaMutation: siteRes.mutation?.aaMutation || null });
+          combinedIterations.push({
+            ...it,
+            siteIndex: ci + 1,
+            aaMutation: siteRes.mutation?.aaMutation || null,
+          });
         }
         if (!siteRes.success || !siteRes.construct?.sequence) {
           return {
             ...siteRes,
             mutations: allSiteResults.map(r => r.mutation),
+            mergedProximalClusters,
             siteResults: allSiteResults,
             iterations: combinedIterations,
             totalIterations: combinedIterations.length,
           };
         }
+        cumulativeDelta += siteRes.construct.sequence.length - currentTemplate.sequence.length;
         currentTemplate = {
           ...currentTemplate,
           sequence: siteRes.construct.sequence,
@@ -2417,6 +2766,8 @@ class ClosedLoopRefiner {
       return {
         ...last,
         mutations: allSiteResults.map(r => r.mutation),
+        mergedProximalClusters,
+        reactionCount: clusters.length,
         siteResults: allSiteResults,
         iterations: combinedIterations,
         totalIterations: combinedIterations.length,

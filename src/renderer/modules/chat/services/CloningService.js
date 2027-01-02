@@ -1157,6 +1157,7 @@ class CloningService {
         pinnedProtocol: artifact?.metadata?.pinnedProtocol || null,
         mutation: sdm.mutation,
         ...(sdm.mutations ? { mutations: sdm.mutations } : {}),
+        ...(sdm.mergedProximalClusters ? { mergedProximalClusters: sdm.mergedProximalClusters, reactionCount: sdm.reactionCount } : {}),
         primerStyle: sdm.primerStyle,
         screeningSite: sdm.screeningSite || null,
         exactMutantMatch: sdm.exactMutantMatch,
@@ -1198,7 +1199,7 @@ class CloningService {
           };
         })
       );
-      const multi = ClosedLoopRefiner.runMultiPart({
+      const multiOptions = {
         vector,
         parts: resolvedParts,
         method: params.method || 'auto',
@@ -1216,7 +1217,10 @@ class CloningService {
         protocols: preResolvedProtocols,
         signal: params.signal || params.__executionContext?.signal || null,
         onProgress: params.onProgress || params.__executionContext?.onProgress || null,
-      });
+      };
+      const multi = params.multiStrategyRanking === true
+        ? ClosedLoopRefiner.runMultiPartPareto(multiOptions)
+        : ClosedLoopRefiner.runMultiPart(multiOptions);
 
       const finalMultiProtocols = multi.strategyEscalated
         ? await this._resolveProtocols(
@@ -1292,10 +1296,16 @@ class CloningService {
           metadata: {
             vectorLengthBp: vector.sequence.length,
             vectorPreparation: multi.vectorPreparation || 'linearized',
+            linearizationMode: multi.linearizationMode || null,
+            linearizationEnzyme: multi.linearizationEnzyme || null,
             vectorAmpliconLengthBp: multi.vectorPcr?.length || null,
             partCount: multi.partCount,
             partLengthsBp: resolvedParts.map(p => p.sequence.length),
             junctionOverlapLengths: multi.junctionOverlapLengths || null,
+            unifiedTaC: multi.unifiedTaC ?? null,
+            taSpreadC: multi.taSpreadC ?? null,
+            ...(Array.isArray(multi.candidateComparison) ? { candidateComparison: multi.candidateComparison } : {}),
+            ...(multi.protocolCompatibilityWarnings ? { protocolCompatibilityWarnings: multi.protocolCompatibilityWarnings } : {}),
             parts: partRecords,
             enzymes: multi.method === 'golden_gate' ? [multi.ggEnzyme || params.ggEnzyme || 'BsaI'] : [],
             initialMethod: multi.initialMethod,
@@ -1361,6 +1371,12 @@ class CloningService {
         finalPenaltyScore: multi.finalPenaltyScore,
         improvementDelta: multi.improvementDelta,
         junctionOverlapLengths: multi.junctionOverlapLengths || null,
+        linearizationMode: multi.linearizationMode || null,
+        linearizationEnzyme: multi.linearizationEnzyme || null,
+        unifiedTaC: multi.unifiedTaC ?? null,
+        taSpreadC: multi.taSpreadC ?? null,
+        ...(Array.isArray(multi.candidateComparison) ? { candidateComparison: multi.candidateComparison } : {}),
+        ...(multi.protocolCompatibilityWarnings ? { protocolCompatibilityWarnings: multi.protocolCompatibilityWarnings } : {}),
         verificationPrimers: multi.verificationPrimers || null,
         strategyEscalated: multi.strategyEscalated,
         escalationReason: multi.escalationReason,
@@ -1548,6 +1564,8 @@ class CloningService {
             loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
           vectorLengthBp: vector.sequence.length,
           vectorPreparation: loopResult.vectorPreparation || 'linearized',
+          linearizationMode: loopResult.linearizationMode || null,
+          linearizationEnzyme: loopResult.linearizationEnzyme || null,
           vectorAmpliconLengthBp: loopResult.vectorPcr?.length || null,
           partCount: 1,
           insertLengthBp: insert.sequence.length,
@@ -1590,6 +1608,9 @@ class CloningService {
       strategySelectionSource: loopResult.strategySelectionSource,
       pinnedProtocol: loopResult.pinnedProtocol,
       vectorPreparation: loopResult.vectorPreparation || 'linearized',
+      linearizationMode: loopResult.linearizationMode || null,
+      linearizationEnzyme: loopResult.linearizationEnzyme || null,
+      ...(loopResult.autoFusionTagDetected ? { autoFusionTagDetected: loopResult.autoFusionTagDetected } : {}),
       vectorPrimers: loopResult.vectorPrimers
         ? {
             forward: {
