@@ -418,6 +418,8 @@ class UnifiedSequenceProcessing {
 
           // Search through specified fields
           for (const field of searchFields) {
+            // Labels also name sources, primers and other non-gene features.
+            if (field === 'label' && (typeof feature.type !== 'string' || !/^(gene|CDS)$/i.test(feature.type))) continue;
             const raw = qualifiers[field];
             const values = Array.isArray(raw) ? raw : [raw];
             for (const value of values) {
@@ -426,7 +428,7 @@ class UnifiedSequenceProcessing {
               const searchValue = caseSensitive ? value : value.toLowerCase();
               let score = 0;
 
-              if (caseSensitive ? searchValue === searchQuery : searchValue === searchQuery) {
+              if (searchValue === searchQuery) {
                 // Exact match
                 score = 100;
               } else if (partialMatch && searchValue.includes(searchQuery)) {
@@ -439,6 +441,9 @@ class UnifiedSequenceProcessing {
                 score = Math.max(0, 100 - (distance / maxLength) * 100);
               }
 
+              // Rank exact labels below exact identifiers, and partial labels
+              // below all identifier matches.
+              if (field === 'label') score = score === 100 ? 99 : score / 2;
               if (score > matchScore) {
                 matchScore = score;
                 matchedField = field;

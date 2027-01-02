@@ -288,9 +288,11 @@ describe('genome-identity guard (Layer 2)', () => {
 
   it('throws on genome mismatch instead of answering from the wrong genome', async () => {
     const ctx = makeInternalServer('ECOLI', () => ({ ok: true }));
-    await expect(ctx.executeMethod('getSequence', { expected_genome: 'YEAST', start: 1 })).rejects.toThrow(
-      /Genome mismatch/i
-    );
+    await expect(ctx.executeMethod('getSequence', { expected_genome: 'YEAST', start: 1 })).rejects.toMatchObject({
+      message: expect.stringMatching(/Genome mismatch/i),
+      errorCode: 'GENOME_MISMATCH',
+      sideEffectsOccurred: false,
+    });
   });
 
   it('proceeds and strips expected_genome when the genome matches (case-insensitive)', async () => {

@@ -2,7 +2,7 @@
 name: 'find_gene_by_name'
 aliases: ['find_gene']
 version: '1.1.0'
-description: "Find the best matching gene name or locus tag across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation."
+description: "Find the best matching gene name, locus tag or gene/CDS label across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation."
 category: 'navigation'
 keywords: ['find', 'gene', 'name', 'locus', 'tag', 'search', 'locate', 'gene search', 'fallback', 'partial match']
 priority: 2 # Lower priority than jump_to_gene
@@ -22,7 +22,7 @@ parameters:
   properties:
     name:
       type: 'string'
-      description: "Specific gene name or locus tag to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those."
+      description: "Specific gene name, locus tag or gene/CDS label to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those."
       examples: ['lacZ', 'b0062', 'araA', 'dnaA', 'rpoB']
     clientId:
       type: 'string'
@@ -30,7 +30,7 @@ parameters:
       default: 'default'
     exact_match:
       type: boolean
-      description: Require an exact gene name or locus tag.
+      description: Require an exact gene name, locus tag or gene/CDS label.
     case_sensitive:
       type: boolean
       description: Match letter case.

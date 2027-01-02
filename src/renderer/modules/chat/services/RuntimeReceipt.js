@@ -224,6 +224,7 @@ class RuntimeReceipt {
     // No error payload, scope repair, or execution action is performed here.
     if (name === 'manage_project' && record.errorCode === 'INVALID_PROJECT_INPUT') return 'invalid_project_input';
     if (name !== 'Unverified tool') {
+      if (record.errorCode === 'GENOME_MISMATCH') return 'genome_mismatch';
       if (record.error === `Unsupported file-loading tool: ${name}`) return 'file_load_not_authorized';
       if (
         record.errorCode === 'WINDOW_TARGET_REQUIRED' ||
@@ -246,8 +247,10 @@ class RuntimeReceipt {
     }
     if (
       name === 'read_document' &&
-      record.error ===
-        'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.'
+      (record.errorCode === 'UNSUPPORTED_DOCUMENT_FORMAT' ||
+        // Older records predate structured reader errors.
+        record.error ===
+          'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.')
     ) {
       return 'unsupported_document_format';
     }

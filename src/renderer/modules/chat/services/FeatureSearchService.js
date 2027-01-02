@@ -45,6 +45,7 @@ class FeatureSearchService {
               strand: result.annotation.strand,
               qualifiers: {
                 gene: result.annotation.qualifiers?.gene,
+                label: result.annotation.qualifiers?.label,
                 locus_tag: result.annotation.qualifiers?.locus_tag,
                 product: result.annotation.qualifiers?.product,
                 // NOTE: Intentionally excluding 'note' field to prevent token overflow
@@ -77,7 +78,7 @@ class FeatureSearchService {
     const result = window.UnifiedSequenceProcessing.searchGeneByName(params.name, {
       partialMatch: !params.exact_match,
       caseSensitive: params.case_sensitive ?? false,
-      searchFields: ['gene', 'locus_tag'],
+      searchFields: ['gene', 'locus_tag', 'label'],
       maxResults: 1,
     });
     if (!result.success) return result;
@@ -94,7 +95,7 @@ class FeatureSearchService {
       start: feature.start,
       end: feature.end,
       strand: feature.strand === -1 || feature.strand === '-' ? '-' : '+',
-      name: [qualifiers?.gene].flat()[0],
+      name: [qualifiers?.gene].flat()[0] || (hit.matchedField === 'label' ? hit.matchedValue : undefined),
       locus_tag: [qualifiers?.locus_tag].flat()[0],
     };
     return {

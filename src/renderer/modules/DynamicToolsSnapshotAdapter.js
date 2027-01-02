@@ -1083,7 +1083,7 @@ class DynamicToolsSnapshotAdapter {
         parameters.properties.expected_genome = {
           type: 'string',
           description:
-            'Optional safety guard. Copy the exact genomeName returned by create_genome_tab or list_genome_tabs, including any file extension. Omit if unknown. A mismatch blocks the call.',
+            'Optional safety guard. Copy genomeName exactly from the target tab, including its version suffix and file extension. Never use recordKey or a display title. Omit if unknown. A mismatch blocks the call.',
         };
       }
     }
@@ -1561,6 +1561,8 @@ class DynamicToolsSnapshotAdapter {
     );
     const genomeContext = context.genomeBrowser || {};
     const contextStatus = genomeContext.genomeContextStatus;
+    const contextTarget = genomeContext.genomeContextTargetWindowId;
+    const contextScope = contextTarget ? ` (windowId ${contextTarget} only)` : '';
     const contextUnknown = ['not_queried', 'out_of_scope', 'unavailable'].includes(contextStatus);
     const visibleTracks = contextUnknown ? 'Unknown (not verified)' :
       Array.isArray(genomeContext.visibleTracks) ? genomeContext.visibleTracks.join(', ') : 'None';
@@ -1697,7 +1699,7 @@ class DynamicToolsSnapshotAdapter {
 ${introLine}
 
 ## Current Context
-${contextStatus ? `- Genome context status: ${contextStatus} (unknown is not empty).\n` : ''}- Chromosome at request start: ${contextUnknown ? 'Unknown (not verified)' : genomeContext.currentChromosome || 'None'}
+${contextStatus ? `- Genome context status: ${contextStatus}${contextScope} (unknown is not empty).\n` : ''}- Chromosome at request start: ${contextUnknown ? 'Unknown (not verified)' : genomeContext.currentChromosome || 'None'}
 - Loaded Chromosome/Contig Names: ${availableChromosomes}
 - Position at request start: ${currentPosition}
 - After navigation, use the latest successful navigation result for the current viewport.

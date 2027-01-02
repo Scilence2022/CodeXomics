@@ -108,4 +108,4 @@ error_handling:
 returns:
   query: "Original search text."
   count: "Number of returned matches."
-  results: "Matching features or sequence hits."
+  results: "Matching features with coordinates, type and concise annotation fields including labels."

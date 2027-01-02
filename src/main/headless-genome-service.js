@@ -204,7 +204,10 @@ class HeadlessGenomeService {
       params.expected_genome &&
       String(params.expected_genome).trim().toLowerCase() !== dataset.genomeName.toLowerCase()
     ) {
-      throw new Error(`Genome mismatch for headless dataset '${dataset.genomeName}'.`);
+      throw Object.assign(new Error(`Genome mismatch for headless dataset '${dataset.genomeName}'.`), {
+        errorCode: 'GENOME_MISMATCH',
+        sideEffectsOccurred: false,
+      });
     }
     if (params.targetViewId !== undefined) {
       throw new Error('A headless genome dataset has no live view.');
@@ -434,6 +437,7 @@ class HeadlessGenomeService {
         const quals = feature.qualifiers || {};
         const hit =
           matches(feature.type) ||
+          [quals.label].flat().some(label => typeof label === 'string' && matches(label)) ||
           qualifierValues(quals, 'gene').some(matches) ||
           qualifierValues(quals, 'locus_tag').some(matches) ||
           qualifierValues(quals, 'product').some(matches) ||
@@ -449,6 +453,7 @@ class HeadlessGenomeService {
             strand: feature.strand,
             qualifiers: {
               gene: quals.gene,
+              label: quals.label,
               locus_tag: quals.locus_tag,
               product: quals.product,
             },
@@ -472,7 +477,14 @@ class HeadlessGenomeService {
   _matchGenes(
     dataset,
     name,
-    { exactMatch = false, caseSensitive = false, includeProduct = false, maxResults = 20, chromosome: requested } = {}
+    {
+      exactMatch = false,
+      caseSensitive = false,
+      includeProduct = false,
+      includeLabel = false,
+      maxResults = 20,
+      chromosome: requested,
+    } = {}
   ) {
     const raw = String(name || '').trim();
     if (!raw) throw new Error('Gene name is required.');
@@ -489,11 +501,26 @@ class HeadlessGenomeService {
         const geneMatch = qualifierValues(quals, 'gene').some(check);
         const locusMatch = qualifierValues(quals, 'locus_tag').some(check);
         const productMatch = includeProduct && qualifierValues(quals, 'product').some(check);
-        if (!geneMatch && !locusMatch && !productMatch) continue;
+        const labels =
+          includeLabel && quals.label && /^(gene|CDS)$/i.test(feature.type)
+            ? [quals.label].flat().filter(label => typeof label === 'string' && check(label))
+            : [];
+        if (!geneMatch && !locusMatch && !productMatch && !labels.length) continue;
         const exact =
           qualifierValues(quals, 'gene').some(v => (caseSensitive ? v === raw : v.toLowerCase() === needle)) ||
           qualifierValues(quals, 'locus_tag').some(v => (caseSensitive ? v === raw : v.toLowerCase() === needle));
-        hits.push({ chromosome, feature, score: exact ? 2 : geneMatch || locusMatch ? 1 : 0 });
+        const exactLabel = labels.find(value => (caseSensitive ? value : value.toLowerCase()) === needle);
+        if (!exact && (exactLabel || (labels.length && !geneMatch && !locusMatch))) {
+          hits.push({
+            chromosome,
+            feature,
+            score: exactLabel ? 1.5 : 0.5,
+            matchedField: 'label',
+            matchedValue: exactLabel || labels[0],
+          });
+        } else {
+          hits.push({ chromosome, feature, score: exact ? 2 : geneMatch || locusMatch ? 1 : 0 });
+        }
       }
     }
     hits.sort((a, b) => b.score - a.score || Number(b.feature.type === 'CDS') - Number(a.feature.type === 'CDS'));
@@ -509,6 +536,7 @@ class HeadlessGenomeService {
       chromosome: params.chromosome,
       exactMatch: Boolean(params.exact_match),
       caseSensitive: Boolean(params.case_sensitive),
+      includeLabel: true,
       maxResults: 1,
     });
     const hit = hits[0];
@@ -522,13 +550,14 @@ class HeadlessGenomeService {
       start: feature.start,
       end: feature.end,
       strand: feature.strand === -1 || feature.strand === '-' ? '-' : '+',
-      name: firstQualifier(qualifiers, 'gene'),
+      name: firstQualifier(qualifiers, 'gene') || hit.matchedValue || null,
       locus_tag: firstQualifier(qualifiers, 'locus_tag'),
       product: firstQualifier(qualifiers, 'product'),
     };
     return {
       success: true,
       found: true,
+      ...(hit.matchedField && { matchedField: hit.matchedField, matchedValue: hit.matchedValue }),
       chromosome,
       feature: params.include_annotations === false ? coordinates : feature,
       genes_found: 1,

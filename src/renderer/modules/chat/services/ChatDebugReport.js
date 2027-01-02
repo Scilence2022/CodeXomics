@@ -255,6 +255,7 @@ class ChatDebugReport {
       'invalid_project_input',
       'file_load_not_authorized',
       'unsupported_document_format',
+      'genome_mismatch',
       'scope_target_missing',
       'context_consistency_failed',
       'window_target_required',

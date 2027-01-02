@@ -163,6 +163,59 @@ function buildSamplePptx() {
   return zip.toBuffer();
 }
 
+describe('GenBank document excerpts', () => {
+  it('keeps the existing IPC path guard and reports unsupported formats by code', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'document-ipc-'));
+    try {
+      const allowed = path.join(dir, 'approved');
+      await fs.mkdir(allowed);
+      const handlers = new Map();
+      registerWorkspaceChatIpcHandlers({
+        ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+        app: { getPath: () => allowed },
+        sessionStore: {},
+        windowRegistry: new Map(),
+        BrowserWindow: { fromWebContents: () => null },
+      });
+      const event = { sender: new EventEmitter() };
+      const read = filePath => handlers.get('read-document')(event, { filePath, maxChars: 9000 });
+      const raw = 'LOCUS       demo\r\n//\r\n';
+      const file = path.join(allowed, 'record.gbk');
+      const denied = path.join(dir, 'unapproved.gbk');
+      const other = path.join(allowed, 'unknown.bin');
+      for (const f of [file, denied, other]) await fs.writeFile(f, raw);
+      expect(await read(file)).toMatchObject({ success: true, source: 'file', format: 'genbank', text: raw });
+      expect(await read(denied)).toMatchObject({ success: false, error: expect.stringContaining('Blocked') });
+      expect(await read(other)).toMatchObject({ success: false, errorCode: 'UNSUPPORTED_DOCUMENT_FORMAT' });
+      const attachment = await handlers.get('parse-chat-attachment')(event, {
+        data: Buffer.from(raw),
+        fileName: 'attached.gbk',
+        mimeType: 'text/plain',
+      });
+      expect(attachment).toMatchObject({ success: true, format: 'genbank', text: raw });
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['gb', 'GBK', 'gbff', 'genbank'])('reads .%s with fixed columns and stable offsets', async ext => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'document-test-'));
+    try {
+      const file = path.join(dir, 'record.' + ext);
+      const raw = 'LOCUS       demo\n' + 'COMMENT     filler\n'.repeat(30) + '                     /label="Item"\n//\n';
+      await fs.writeFile(file, raw);
+      const parsed = await extractDocumentFromFile(file);
+      expect(parsed.format).toBe('genbank');
+      const first = sliceExtractedDocument(parsed, { maxChars: 500 });
+      expect(first.truncated).toBe(true);
+      expect(first.text + sliceExtractedDocument(parsed, { offset: first.returnedChars }).text).toBe(raw);
+      expect(sliceExtractedDocument(parsed, { search: 'item' }).matches[0].offset).toBe(raw.indexOf('Item'));
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('document-reader', () => {
   it('extracts multi-page PDF text, supports page ranges, and searches by keyword', async () => {
     const pdfBuffer = await buildSamplePdf([

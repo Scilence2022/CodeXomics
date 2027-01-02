@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-01T23:35:59.294Z",
-  "registryHash": "799970649be92683bb3364f47dce332fe2fe7f7d85896abb829ebe687335aa52",
+  "generatedAt": "2027-01-02T01:19:56.405Z",
+  "registryHash": "f454bfe98af6bc281edd5c4cd3d151ea83c8e186833514ba5f53c0d09d0068c4",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -17015,7 +17015,7 @@
         "find_gene"
       ],
       "version": "1.1.0",
-      "description": "Find the best matching gene name or locus tag across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation.",
+      "description": "Find the best matching gene name, locus tag or gene/CDS label across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation.",
       "category": "navigation",
       "keywords": [
         "find",
@@ -17043,7 +17043,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Specific gene name or locus tag to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
+            "description": "Specific gene name, locus tag or gene/CDS label to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
             "examples": [
               "lacZ",
               "b0062",
@@ -17059,7 +17059,7 @@
           },
           "exact_match": {
             "type": "boolean",
-            "description": "Require an exact gene name or locus tag."
+            "description": "Require an exact gene name, locus tag or gene/CDS label."
           },
           "case_sensitive": {
             "type": "boolean",
@@ -20259,7 +20259,7 @@
       "returns": {
         "query": "Original search text.",
         "count": "Number of returned matches.",
-        "results": "Matching features or sequence hits."
+        "results": "Matching features with coordinates, type and concise annotation fields including labels."
       },
       "source": "app_registry",
       "sourceFile": "navigation/search_features.yaml",
@@ -35114,7 +35114,7 @@
     {
       "name": "read_document",
       "version": "1.0.0",
-      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
       "category": "utility",
       "surfaces": [
         "chatbox"
@@ -35135,6 +35135,10 @@
         "slides",
         "text",
         "markdown",
+        "genbank",
+        "gbk",
+        "gbff",
+        "读取注释文件",
         "report",
         "csv",
         "tsv",
@@ -35166,7 +35170,7 @@
           },
           "filePath": {
             "type": "string",
-            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf).",
+            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank).",
             "required": false
           },
           "startPage": {
@@ -52250,7 +52254,7 @@
         "find_gene"
       ],
       "version": "1.1.0",
-      "description": "Find the best matching gene name or locus tag across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation.",
+      "description": "Find the best matching gene name, locus tag or gene/CDS label across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation.",
       "category": "navigation",
       "keywords": [
         "find",
@@ -52278,7 +52282,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Specific gene name or locus tag to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
+            "description": "Specific gene name, locus tag or gene/CDS label to search for (e.g., 'lacZ', 'b0062', 'araA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
             "examples": [
               "lacZ",
               "b0062",
@@ -52294,7 +52298,7 @@
           },
           "exact_match": {
             "type": "boolean",
-            "description": "Require an exact gene name or locus tag."
+            "description": "Require an exact gene name, locus tag or gene/CDS label."
           },
           "case_sensitive": {
             "type": "boolean",
@@ -55494,7 +55498,7 @@
       "returns": {
         "query": "Original search text.",
         "count": "Number of returned matches.",
-        "results": "Matching features or sequence hits."
+        "results": "Matching features with coordinates, type and concise annotation fields including labels."
       },
       "source": "app_registry",
       "sourceFile": "navigation/search_features.yaml",
@@ -70349,7 +70353,7 @@
     "read_document": {
       "name": "read_document",
       "version": "1.0.0",
-      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
+      "description": "Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.",
       "category": "utility",
       "surfaces": [
         "chatbox"
@@ -70370,6 +70374,10 @@
         "slides",
         "text",
         "markdown",
+        "genbank",
+        "gbk",
+        "gbff",
+        "读取注释文件",
         "report",
         "csv",
         "tsv",
@@ -70401,7 +70409,7 @@
           },
           "filePath": {
             "type": "string",
-            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf).",
+            "description": "Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank).",
             "required": false
           },
           "startPage": {

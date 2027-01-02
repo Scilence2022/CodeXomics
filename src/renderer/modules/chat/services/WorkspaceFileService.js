@@ -418,7 +418,12 @@ class WorkspaceFileService {
           tool: 'read_document',
         };
       }
-      throw new Error(result?.error || 'Failed to read document');
+      return {
+        success: false,
+        tool: 'read_document',
+        error: result?.error || 'Failed to read document',
+        ...(result?.errorCode && { errorCode: result.errorCode }),
+      };
     } catch (error) {
       console.error('❌ [WorkspaceFileService] Error reading document:', error);
       return {

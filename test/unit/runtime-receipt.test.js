@@ -218,6 +218,17 @@ describe('local runtime receipt contract', () => {
     expect(JSON.stringify(records)).not.toMatch(/private-marker|Unsupported file-loading tool/);
   });
 
+  it('recognizes genome mismatches by code without copying private filenames or trusting prose', () => {
+    const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
+    const record = { tool: 'find_gene_by_name', status: 'failed', error: 'Genome mismatch: private-file' };
+    receipt.ledger([record, { ...record, errorCode: 'GENOME_MISMATCH' }], {
+      dynamicTools: { toolsByName: new Map([[record.tool, {}]]) },
+    });
+    const { records } = receipt.snapshot();
+    expect(records.map(item => item.errorCategory)).toEqual(['unknown', 'genome_mismatch']);
+    expect(JSON.stringify(records)).not.toContain('private-file');
+  });
+
   it('classifies only the exact known document reader error and retains no exception payload', () => {
     const receipt = new RuntimeReceipt('neutral', 'chatbox', 'risk');
     const source = {
@@ -232,6 +243,7 @@ describe('local runtime receipt contract', () => {
       'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.';
     receipt.ledger(
       [
+        { tool: 'read_document', status: 'failed', errorCode: 'UNSUPPORTED_DOCUMENT_FORMAT' },
         { tool: 'read_document', status: 'failed', error: known },
         { tool: 'read_document', status: 'failed', error: known + 'private-error-marker' },
         { tool: 'neutral_tool', status: 'failed', error: known },
@@ -241,6 +253,7 @@ describe('local runtime receipt contract', () => {
     );
     const records = receipt.snapshot().records;
     expect(records.map(record => record.errorCategory)).toEqual([
+      'unsupported_document_format',
       'unsupported_document_format',
       'unknown',
       'unknown',

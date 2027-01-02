@@ -29,12 +29,9 @@ class LLMContextService {
       case 'close_view':
         return `🗂️ Closed view: ${result.closed_view_title || result.message} (${result.remaining_views} views remaining)`;
 
+      case 'find_gene_by_name':
       case 'search_features':
-        if (result.count > 0) {
-          return `🔍 Found ${result.count} features matching "${result.query}"`;
-        } else {
-          return `🔍 No features found matching "${result.query}"`;
-        }
+        return this.toolSuccessLabel(toolName, result);
 
       case 'run_on_tabs': {
         if (!result || result.success === false) {
@@ -1224,22 +1221,24 @@ InterPro domain analysis has been completed successfully.`;
           return `Current view export completed. ${result.result?.message || result.result?.error || 'Export finished.'}`;
         }
 
-      case 'find_gene_by_name':
-        if (result.result && result.result.length > 0) {
-          const gene = result.result[0]; // Get first result
-          return `Found the gene "${gene.name || gene.symbol || 'Unknown'}". Here are the details:
-
-**Gene Information:**
-- Name: ${gene.name || 'N/A'}
-- Symbol: ${gene.symbol || 'N/A'}
-- Location: ${gene.location || 'N/A'}
-- Strand: ${gene.strand || 'N/A'}
-- Length: ${gene.length || 'N/A'} bp
-
-The gene search has been completed successfully.`;
-        } else {
-          return 'Gene search completed, but no matching genes were found in the current genome.';
+      case 'find_gene_by_name': {
+        const data = result.result;
+        const outcome = data?.executedVia && data.result ? data.result : data;
+        const genes = Array.isArray(outcome) ? outcome : outcome?.genes;
+        if (outcome?.found === false || (Array.isArray(genes) && !genes.length && !outcome?.found)) {
+          return 'Gene lookup returned no match.';
         }
+        const gene = genes?.[0];
+        if (!gene) return 'No gene lookup details were returned.';
+        const location =
+          gene.start != null && gene.end != null
+            ? [gene.chromosome || outcome.chromosome, `${gene.start}–${gene.end}`].filter(Boolean).join(' ')
+            : gene.location;
+        const name = gene.name || gene.symbol || gene.locus_tag || outcome.matchedValue;
+        const details = [name, location, gene.strand].filter(Boolean).join(' · ');
+        const source = outcome.matchedField === 'label' ? 'Matched by label' : 'Gene match';
+        return details ? `${source} · ${details}` : source;
+      }
 
       case 'search_sequence':
         return `Sequence search completed successfully. Found ${result.result?.length || 0} matching sequence(s).`;
@@ -2799,7 +2798,10 @@ ${this.chatManager.getPluginSystemInfo()}`;
       html += '<div class="workspace-tool-result-diagnostics" style="font-size: 0.88em; margin-bottom: 8px;">';
       html += `Registered: ${countLabel(data.total_registered)} · Scope/config eligible: ${countLabel(data.total_eligible)} · Selected in prompt: ${countLabel(data.total_selected)}<br>`;
       if (data.scope_status) html += `Scope: ${escape(data.scope_status)}<br>`;
-      if (data.genome_context_status) html += `Data context: ${escape(data.genome_context_status)}<br>`;
+      if (data.genome_context_status) {
+        const scope = data.genome_context_window_id ? ` (windowId ${escape(data.genome_context_window_id)} only)` : '';
+        html += `Data context: ${escape(data.genome_context_status)}${scope}<br>`;
+      }
       const blocked = Array.isArray(data.blocked_matches) ? data.blocked_matches : [];
       if (blocked.length) {
         html += '<strong>Registered but not callable</strong><ul>';
@@ -2852,6 +2854,20 @@ ${this.chatManager.getPluginSystemInfo()}`;
 
     html += `</div>`;
     return html;
+  }
+
+  // A query can execute successfully and still have no matches. Read only
+  // the explicit outcome, including the gateway's single result envelope.
+  toolSuccessLabel(tool, data) {
+    const outcome = data?.executedVia && data.result ? data.result : data;
+    if (tool === 'find_gene_by_name' && typeof outcome?.found === 'boolean') {
+      if (!outcome.found) return 'Lookup completed · No match';
+      return outcome.matchedField === 'label' ? 'Lookup completed · Matched by label' : 'Lookup completed · Match found';
+    }
+    if (tool === 'search_features' && Number.isSafeInteger(outcome?.count) && outcome.count >= 0) {
+      return outcome.count ? `Search completed · ${outcome.count} returned` : 'Search completed · No matches';
+    }
+    return 'Success';
   }
 
   addToolResultMessage(toolResults) {
@@ -2968,7 +2984,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
                 try {
                   resultDisplay += this.chatManager.formatToolResultData(resultData);
                 } catch (e) {
-                  resultDisplay += `<pre>${JSON.stringify(resultData, null, 2)}</pre>`;
+                  resultDisplay += `<pre>${this.chatManager.escapeHtml(JSON.stringify(resultData, null, 2))}</pre>`;
                 }
                 resultDisplay += `</div></details>`;
               }
@@ -3084,8 +3100,8 @@ ${this.chatManager.getPluginSystemInfo()}`;
           resultDisplay += `<span style="color: #4CAF50;">Status: Lookup completed (not execution approval)</span>`;
           resultDisplay += this.renderAvailableToolsVisualization(resultData);
         } else {
-          // Standard display for other tools
-          resultDisplay += `<span style="color: #4CAF50;">Status: Success</span>`;
+          const status = this.toolSuccessLabel(result.tool, resultData);
+          resultDisplay += `<span style="color: #4CAF50;">Status: ${status}</span>`;
 
           // Handle visualization if present (detecting visualizationElement)
           if (resultData && resultData.visualizationElement instanceof HTMLElement) {
@@ -3098,7 +3114,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
             try {
               resultDisplay += this.chatManager.formatToolResultData(resultData);
             } catch (e) {
-              resultDisplay += `<pre>${JSON.stringify(resultData, null, 2)}</pre>`;
+              resultDisplay += `<pre>${this.chatManager.escapeHtml(JSON.stringify(resultData, null, 2))}</pre>`;
             }
             resultDisplay += `</div></details>`;
           }
@@ -3106,7 +3122,7 @@ ${this.chatManager.getPluginSystemInfo()}`;
       } else {
         resultDisplay += `<span style="color: #F44336;">Status: Failed</span>`;
         if (result.error) {
-          resultDisplay += `<br><span style="color: #F44336; font-size: 0.9em;">Error: ${result.error}</span>`;
+          resultDisplay += `<br><span style="color: #F44336; font-size: 0.9em;">Error: ${this.chatManager.escapeHtml(result.error)}</span>`;
         }
       }
 

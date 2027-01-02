@@ -53,6 +53,9 @@ class ToolCatalogView {
             result.total_eligible = fullRegistry.length - blockedReasons.size;
             result.scope_status = availability.scopeStatus || (availability.applicationTools ? 'document_only' : 'local_or_workspace');
             if (availability.genomeContextStatus) result.genome_context_status = availability.genomeContextStatus;
+            if (availability.genomeContextTargetWindowId) {
+              result.genome_context_window_id = availability.genomeContextTargetWindowId;
+            }
           }
 
           // A selection is the metadata of an actual model prompt, not the
@@ -306,7 +309,10 @@ class ToolCatalogView {
     const matchLabel = result.total_eligible == null ? 'Returned catalog matches' : 'Returned eligible matches';
     message += `**${matchLabel}:** ${result.total_tools} (eligibility is not execution approval).\n\n`;
     if (result.scope_status) message += `Scope: ${result.scope_status}\n`;
-    if (result.genome_context_status) message += `Data context: ${result.genome_context_status}\n`;
+    if (result.genome_context_status) {
+      const scope = result.genome_context_window_id ? ` (windowId ${result.genome_context_window_id} only)` : '';
+      message += `Data context: ${result.genome_context_status}${scope}\n`;
+    }
     for (const item of result.blocked_matches || []) message += `- Not callable: ${item.name} — ${item.reason}\n`;
     if (result.unavailable_reason && !result.blocked_matches?.length) message += `${result.unavailable_reason}\n`;
     if (result.lookup_note) message += `${result.lookup_note}\n`;

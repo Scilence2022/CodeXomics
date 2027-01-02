@@ -136,9 +136,12 @@ class InternalMCPServer {
       const actual = this.genomeStudio.currentGenomeName || null;
       const matches = actual && String(actual).trim().toLowerCase() === expected.toLowerCase();
       if (!matches) {
-        throw new Error(
-          `Genome mismatch: this window has '${actual || 'no genome'}' loaded, but the call expected ` +
-            `'${expected}'. Re-target with the correct windowId (call list_genome_tabs).`
+        throw Object.assign(
+          new Error(
+            `Genome mismatch: this window has '${actual || 'no genome'}' loaded, but the call expected ` +
+              `'${expected}'. Check windowId and copy the exact genomeName from list_genome_tabs.`
+          ),
+          { errorCode: 'GENOME_MISMATCH', sideEffectsOccurred: false }
         );
       }
       // Strip so downstream tool handlers don't receive an unexpected parameter.

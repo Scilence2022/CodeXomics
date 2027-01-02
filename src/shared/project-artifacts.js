@@ -38,6 +38,27 @@ class ProjectArtifacts {
     };
   }
 
+  // Expand a display name only against the already selected, load-pinned
+  // tab. Never choose a target, guess a version or rewrite an asserted ID.
+  static resolveGenomeName(expected, windowId, windows = []) {
+    const target = windows.find(tab => tab.windowId === windowId);
+    if (!target?.loadId || target.documentKind || target.savedSummary || /__cxv-/i.test(expected)) return expected;
+    const family = this.identify(target.genomeName)?.family;
+    const extension = family?.match(/\.(gbk?|gbff|genbank)$/i)?.[0];
+    if (!extension || !target.genomeName.endsWith('__' + extension)) return expected;
+    const stem = family.slice(0, -extension.length).toLowerCase();
+    const key = expected.toLowerCase();
+    if (key !== stem && key !== family.toLowerCase()) return expected;
+
+    const ambiguous = windows.some(tab => {
+      if (tab === target || tab.documentKind || !tab.genomeName) return false;
+      const name = this.identify(tab.genomeName)?.family || tab.genomeName;
+      const other = name.toLowerCase();
+      return other === key || other === stem || other.replace(/\.[^.]+$/, '') === stem;
+    });
+    return ambiguous ? expected : target.genomeName;
+  }
+
   static index(files) {
     const groups = new Map();
     const index = new Map();

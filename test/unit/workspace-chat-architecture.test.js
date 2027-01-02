@@ -686,6 +686,96 @@ describe('ipc-workspace-chat handlers', () => {
     await expect(moved).resolves.toMatchObject({ success: false });
   });
 
+  it('expands only unique versioned names on explicitly targeted, pinned workspace reads', async () => {
+    const genomeName = 'sample__cxv-1798851854236-d4b2b092-cst_demo__.gbk';
+    const windows = [
+      { windowId: 'A', loadId: 'load1', genomeName },
+      { windowId: 'B', genomeName: 'other.gb' },
+    ];
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      activeTurnTarget: { turnId: 'turn', windows, targetIds: ['A', 'B'], activeWindowId: 'A' },
+    });
+    const invoke = vi.fn(async (_, request) => ({ success: true, result: request }));
+    vi.stubGlobal('ipcRenderer', { invoke });
+    const run = async (extra = {}, tool = 'find_gene_by_name') => {
+      const input = { name: 'item', windowId: 'A', expected_genome: 'sample', ...extra };
+      const request = await chat.executeToolViaWorkspaceGateway(tool, Object.freeze(input));
+      expect(request.expectedGenome).toBe(request.parameters.expected_genome);
+      return request.parameters.expected_genome;
+    };
+    try {
+      expect(await run()).toBe(genomeName);
+      expect(await run({ expected_genome: 'Sample.gbk' })).toBe(genomeName);
+      expect(await run({ navigate_to_gene: true })).toBe('sample');
+      expect(await run({}, 'create_annotation')).toBe('sample');
+      expect(await run({ windowId: undefined })).toBe('sample');
+      expect(await run({ windowId: 'B', expected_genome: 'other' })).toBe('other');
+      const stale = genomeName.replace('d4b2b092', '00000000');
+      expect(await run({ expected_genome: stale })).toBe(stale);
+      expect(await run({ expected_genome: 'sam' })).toBe('sam');
+      windows[1].genomeName = stale;
+      expect(await run()).toBe('sample');
+      windows[1].genomeName = 'sample.gbk';
+      expect(await run()).toBe('sample');
+      windows[1].genomeName = 'other.gb';
+      windows[0].loadId = null;
+      expect(await run()).toBe('sample');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the live renderer identity checks after expanding a workspace display name', async () => {
+    const InternalMCPServer = require('../../src/renderer/modules/InternalMCPServer');
+    const handlers = new Map();
+    const sender = fakeWindow().webContents;
+    const genomeName = 'sample__cxv-1798851854236-d4b2b092-cst_demo__.gbk';
+    const registry = registryOf([['A', fakeWindow(), genomeName]]);
+    registry.get('A').loadId = 'load1';
+    const executeToolByName = vi.fn(async () => ({ success: true, found: false }));
+    const server = Object.create(InternalMCPServer.prototype);
+    server.genomeStudio = { currentGenomeName: genomeName, genomeLoadId: 'load1', chatManager: { executeToolByName } };
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+    gateway.sendToWindow = (_, req) => server.executeMethod('findGeneByName', req.parameters, req.executionContext);
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockReturnValue({
+      viewIds: ['A'],
+      activeViewId: 'A',
+    });
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      toolGateway: gateway,
+      windowRegistry: registry,
+      sessionStore: {},
+    });
+    const invoke = async (channel, data) => handlers.get(channel)({ sender }, data);
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      emit: vi.fn(),
+      workspaceScope: { mode: 'all' },
+    });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    const lookup = () =>
+      chat.executeToolViaWorkspaceGateway('find_gene_by_name', {
+        windowId: 'A',
+        name: 'item',
+        expected_genome: 'sample',
+      });
+    try {
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      expect(await lookup()).toMatchObject({ _meta: { windowId: 'A', genomeName }, result: { found: false } });
+      expect(executeToolByName.mock.calls[0][1]).toEqual({ name: 'item' });
+      server.genomeStudio.currentGenomeName = genomeName.replace('d4b2b092', 'aaaaaaaa');
+      await expect(lookup()).rejects.toMatchObject({ errorCode: 'GENOME_MISMATCH', sideEffectsOccurred: false });
+      server.genomeStudio.currentGenomeName = genomeName;
+      server.genomeStudio.genomeLoadId = 'load2';
+      await expect(lookup()).rejects.toThrow(/Genome changed/);
+      expect(executeToolByName).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
     const handlers = new Map();
     const sender = fakeWindow().webContents;

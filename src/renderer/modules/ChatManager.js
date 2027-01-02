@@ -1406,6 +1406,7 @@ class ChatManager {
     const benchmarkMode = this.isBenchmarkMode();
     const applicationTools = this.getDocumentScopeTools();
     const workspaceMode = this.isWorkspaceChatMode();
+    const receipt = workspaceMode && this.getWorkspaceGenomeContextReceipt();
     const docs = this.activeTurnTarget?.documentContext || [];
     const documentMetadataOnly = Boolean(applicationTools && docs.length && docs.every(doc => doc.metadataOnly === true));
     return {
@@ -1413,7 +1414,10 @@ class ChatManager {
       scopeStatus: workspaceMode ? (applicationTools ? 'document_only' : 'workspace_scope') : 'local',
       documentMetadataOnly,
       agentSystemEnabled: this.agentSystemEnabled,
-      ...(workspaceMode && { genomeContextStatus: this.getWorkspaceGenomeContextReceipt().status }),
+      ...(receipt && {
+        genomeContextStatus: receipt.status,
+        genomeContextTargetWindowId: receipt.targetWindowId,
+      }),
       benchmarkMode,
       allowVisualTools: !benchmarkMode && this.isCurrentModelVisionCapable(),
       allowMemoryTools: !benchmarkMode && this._checkLongTermMemoryAvailable().ok,
@@ -2112,6 +2116,7 @@ class ChatManager {
       // Detailed genome browser state
       genomeBrowser: {
         genomeContextStatus: genomeState.genomeContextStatus,
+        genomeContextTargetWindowId: genomeState.genomeContextTargetWindowId,
         loadedFileCount: genomeState.loadedFileCount,
         availableChromosomeCount: genomeState.availableChromosomeCount,
         currentChromosome: genomeState.currentChromosome,
@@ -2497,7 +2502,7 @@ class ChatManager {
 
     const explicitWindowId =
       typeof paramsCopy.windowId === 'string' && paramsCopy.windowId.trim() ? paramsCopy.windowId.trim() : null;
-    const expectedGenome =
+    let expectedGenome =
       typeof paramsCopy.expected_genome === 'string' && paramsCopy.expected_genome.trim()
         ? paramsCopy.expected_genome.trim()
         : null;
@@ -2524,6 +2529,19 @@ class ChatManager {
         errorCode: 'WINDOW_TARGET_UNAVAILABLE',
         phase: 'before_dispatch',
       });
+    }
+
+    // Resolve a versioned artifact's display name only on a pinned read.
+    // The receiving renderer still checks the exact filename and load ID.
+    if (
+      expectedGenome &&
+      turn.turnId &&
+      explicitWindowId &&
+      scopedWindowIds.includes(explicitWindowId) &&
+      chatModules.ToolSideEffects.isReadOnlyToolCall(toolName, paramsCopy)
+    ) {
+      expectedGenome = chatModules.ProjectArtifacts.resolveGenomeName(expectedGenome, explicitWindowId, turn.windows);
+      paramsCopy.expected_genome = expectedGenome;
     }
 
     const multiGenomeScope = scopedWindowIds.length >= 2;
