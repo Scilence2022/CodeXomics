@@ -1355,7 +1355,7 @@ class ExperimentDesignEngine {
     }
 
     // Incremental Follow-Up Refinement (`baseConstructId`): inherit prior inputs & apply overrides
-    let effectiveParams = { ...params };
+    const effectiveParams = { ...params };
     let baseRecord = null;
     if (params.baseConstructId && !params.resumeDeliverablesOnly) {
       baseRecord = cloningService.store.get(params.baseConstructId);
@@ -1788,9 +1788,9 @@ class ExperimentDesignEngine {
         try {
           const tabRes = await cloningService.openConstructInTab({
             constructId,
-            openPlasmidView: params.openPlasmidView !== undefined ? Boolean(params.openPlasmidView) : isCircular,
-            newTab: params.newTab !== false,
-            openSourceFiles: params.openSourceFiles !== false,
+            openPlasmidView: effectiveParams.openPlasmidView !== undefined ? Boolean(effectiveParams.openPlasmidView) : isCircular,
+            newTab: effectiveParams.newTab !== false,
+            openSourceFiles: effectiveParams.openSourceFiles !== false,
             savePrimers: executeSavePrimers,
           });
           deliverables.constructTab = tabRes;
@@ -1853,7 +1853,7 @@ class ExperimentDesignEngine {
         if (experimentType === 'pcr' && designOutcome?.primers && chat?.services?.primer) {
           const primerSvc = chat.services.primer;
           const targetMeta = designOutcome.target || {};
-          const chr = targetMeta.chromosome || params.chromosome || null;
+          const chr = targetMeta.chromosome || effectiveParams.chromosome || null;
           if (chr && cloningService.app?.currentSequence?.[chr]) {
             const saved = [];
             for (const side of ['forward', 'reverse']) {
@@ -1981,14 +1981,14 @@ class ExperimentDesignEngine {
       await runStage('export_report', async () => {
         const reportRes = await cloningService.exportCloningProtocol({
           constructId,
-          format: params.reportFormat || 'all',
-          includeGelFigure: params.includeGelFigure !== false,
-          openInTab: params.openReportInTab !== false,
-          saveToFile: params.saveReportToFile !== false,
-          reportTitle: params.reportTitle || null,
-          protocolPreset: params.protocolPreset || null,
-          protocolIds: params.protocolIds || null,
-          referencedProtocolIds: params.referencedProtocolIds || null,
+          format: effectiveParams.reportFormat || 'all',
+          includeGelFigure: effectiveParams.includeGelFigure !== false,
+          openInTab: effectiveParams.openReportInTab !== false,
+          saveToFile: effectiveParams.saveReportToFile !== false,
+          reportTitle: effectiveParams.reportTitle || null,
+          protocolPreset: effectiveParams.protocolPreset || null,
+          protocolIds: effectiveParams.protocolIds || null,
+          referencedProtocolIds: effectiveParams.referencedProtocolIds || null,
         });
         deliverables.report = {
           success: reportRes?.success === true,
@@ -2014,7 +2014,7 @@ class ExperimentDesignEngine {
     // Stage 8: Optional Non-Destructive Project Registry & Experiment Record Sync
     if (recordToProject && typeof chat?.manageProject === 'function') {
       await runStage('project_record', async () => {
-        const projectId = params.projectId || chat.getBoundProjectId?.() || null;
+        const projectId = effectiveParams.projectId || chat.getBoundProjectId?.() || null;
         if (!projectId) {
           return { skipped: true, summary: 'No active projectId provided for project recording' };
         }

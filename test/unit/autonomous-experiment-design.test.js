@@ -1462,4 +1462,52 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
     expect(tripleProt[49]).toBe('Q');
     expect(tripleProt[89]).toBe('N');
   });
+
+  it('integrates PR #835 and PR #836 seamlessly: captures live plan/open_construct_tab/state workflowProgress and preserves inherited protocolPreset on baseConstructId export', async () => {
+    const RuntimeReceipt = require('../../src/renderer/modules/chat/services/RuntimeReceipt');
+    const rr = new RuntimeReceipt({ turnId: 'turn_merge_int', source: 'chatbox', permissionMode: 'design_auto' });
+    rr.begin('active', 1, 'disabled', 6);
+
+    const observedStages = [];
+    const svc = new CloningService({}, { hasAutonomousDesignRoute: () => true });
+    const exportSpy = vi.spyOn(svc, 'exportCloningProtocol');
+
+    const base = await svc.runExperimentDesignWorkflow({
+      experimentType: 'pcr',
+      targetSequence: makeDna(700, 231),
+      name: 'base_pcr',
+      executeGel: false,
+      executeOpenTab: false,
+      executeExportReport: false,
+      onProgress: ev => {
+        rr.workflowProgress(ev);
+        const snap = rr.snapshot();
+        if (snap.workflowProgress) observedStages.push({ ...snap.workflowProgress });
+      },
+    });
+    expect(base.success).toBe(true);
+    expect(observedStages.some(s => s.stage === 'plan' && s.status === 'running')).toBe(true);
+    expect(observedStages.some(s => s.stage === 'plan' && s.status === 'completed')).toBe(true);
+    expect(observedStages.some(s => s.stage === 'design_and_optimize' && s.status === 'completed')).toBe(true);
+
+    rr.workflowProgress({ stage: 'open_construct_tab', stageIndex: 5, totalStages: 8, state: 'started' });
+    expect(rr.snapshot().workflowProgress).toMatchObject({ stage: 'open_construct_tab', status: 'running' });
+
+    const baseRec = svc.store.get(base.constructId);
+    baseRec.metadata.protocolIds = { pcr: 'neb_q5_2x_master_mix' };
+    const followUp = await svc.runExperimentDesignWorkflow({
+      baseConstructId: base.constructId,
+      targetSequence: makeDna(700, 231),
+      targetTm: 62,
+      executeGel: false,
+      executeOpenTab: false,
+      saveReportToFile: false,
+    });
+    expect(followUp.success).toBe(true);
+    expect(exportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        protocolPreset: { pcr: 'neb_q5_2x_master_mix' },
+      })
+    );
+  });
 });

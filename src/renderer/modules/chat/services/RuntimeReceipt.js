@@ -375,10 +375,12 @@ class RuntimeReceipt {
   workflowProgress(event) {
     if (!event || typeof event !== 'object') return;
     const allowedStages = [
+      'plan',
       'plan_and_protocols',
       'design_and_optimize',
       'diagnostic_digest_optimization',
       'gel_simulation',
+      'open_construct_tab',
       'construct_tab',
       'save_primers',
       'export_report',
@@ -404,6 +406,8 @@ class RuntimeReceipt {
     const stage = RuntimeReceipt.pick(event.stage, allowedStages);
     if (stage === 'unknown') return;
     const count = RuntimeReceipt.count;
+    const rawStatus = event.status || (event.state === 'started' ? 'running' : event.state);
+    const status = rawStatus ? RuntimeReceipt.pick(rawStatus, ['running', 'completed', 'skipped', 'failed']) : null;
     this.receipt.workflowProgress = {
       stage,
       ...(event.method && { method: RuntimeReceipt.pick(event.method, allowedMethods) }),
@@ -413,7 +417,7 @@ class RuntimeReceipt {
       ...(event.maxIterations != null && { maxIterations: count(event.maxIterations) }),
       ...(event.targetIndex != null && { targetIndex: count(event.targetIndex) }),
       ...(event.totalTargets != null && { totalTargets: count(event.totalTargets) }),
-      ...(event.status && { status: RuntimeReceipt.pick(event.status, ['running', 'completed', 'skipped', 'failed']) }),
+      ...(status && status !== 'unknown' && { status }),
       observedAt: new Date().toISOString(),
     };
     this.touch();
