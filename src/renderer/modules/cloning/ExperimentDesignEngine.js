@@ -2005,6 +2005,7 @@ class ExperimentDesignEngine {
           reportEvidence: reportRes?.reportEvidence,
           reportTitle: reportRes?.reportTitle || null,
           reportFilePath: reportRes?.reportFilePath || null,
+          processSvgFilePath: reportRes?.processSvgFilePath || null,
           gelSvgFilePath: reportRes?.gelSvgFilePath || null,
           oligoCsvFilePath: reportRes?.oligoCsvFilePath || null,
           openedInTab: Boolean(reportRes?.openedInTab),

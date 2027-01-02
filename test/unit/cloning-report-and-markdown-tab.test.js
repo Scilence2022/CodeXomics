@@ -203,6 +203,53 @@ describe('CloningProtocolGenerator complete experimental design report and diagn
     expect(report.markdown).toContain('## 6. Wet-Lab Bench Protocol');
   });
 
+  it('places the localized process figure before the summary, independently of the gel', () => {
+    const construct = {
+      name: 'Demo', length: 1200, topology: 'circular', operation: 'in_fusion',
+      metadata: { vectorName: 'Vector A', vectorLengthBp: 800, parts: [
+        { name: 'A & B', lengthBp: 300 }, { name: '<C>', lengthBp: 100 },
+      ] },
+    };
+    const checks = Array.from({ length: 6 }, (_, i) => ({
+      gate: `G${i + 1}_test`, status: i === 3 ? 'not_applicable' : 'pass', metrics: { recorded: true },
+    }));
+    const options = {
+      construct, partCount: 2, vectorPreparation: 'pcr', reportTitle: '克隆设计与验证报告', includeGelFigure: false,
+      verificationReport: { status: 'pass', checks },
+    };
+    const { processSvg, markdown, gelSvg } = CloningProtocolGenerator.generate(options);
+    const doc = new DOMParser().parseFromString(processSvg, 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect(doc.querySelectorAll('script, image, foreignObject')).toHaveLength(0);
+    expect(processSvg).not.toContain('pathLength=');
+    for (const label of ['Vector A', '800 bp · PCR', 'A & B', '<C>', '1,200 bp', '环状', 'In-Fusion', 'G4 · 不适用', '通过']) {
+      expect(doc.documentElement.textContent).toContain(label);
+    }
+    expect(markdown.split('## 1.')[0]).toContain('![克隆设计过程示意图');
+    expect(markdown).toContain(CloningProtocolGenerator.svgToDataUri(processSvg));
+    expect(gelSvg).toBeFalsy();
+    expect(CloningProtocolGenerator.generate(options).processSvg).toBe(processSvg);
+  });
+
+  it('uses reviewed evidence and keeps incomplete or unverified inputs out of the pass state', () => {
+    const record = makeRichConstruct();
+    const { processSvg } = CloningProtocolGenerator.generate({
+      construct: record, verificationReport: record.verificationReport,
+    });
+    expect(processSvg).toContain('Incomplete');
+    expect(processSvg).toContain('G2 · Unevaluated');
+    expect(processSvg).not.toContain('/tmp/');
+    expect(record.verificationReport.checks[1].status).toBe('pass');
+    const linear = CloningProtocolGenerator.generate({
+      construct: { ...record, topology: 'linear' },
+      parts: Array.from({ length: 8 }, () => ({ name: 'X'.repeat(100), lengthBp: 10 })),
+    });
+    expect(linear.processSvg).toContain('Linear');
+    expect(linear.processSvg).toContain('Unverified');
+    expect(linear.processSvg).toContain('+5 more');
+    expect(linear.processSvg).not.toContain('X'.repeat(20));
+  });
+
   it('accurately reports array-valued off-target and self-priming amplicons in PCR verification and bench protocol', () => {
     const service = new CloningService({}, null);
     const offTargetAmplicons = [
@@ -245,6 +292,8 @@ describe('CloningProtocolGenerator complete experimental design report and diagn
     });
 
     expect(report.markdown).toContain('Caution: 1 predicted off-target amplicon(s)');
+    expect(report.processSvg).toBeNull();
+    expect(report.markdown).not.toContain('Cloning design overview');
     expect(report.markdown).not.toContain('0 predicted off-target products');
   });
 });
@@ -278,6 +327,8 @@ describe('CloningService.exportCloningProtocol persistence and workspace Markdow
     expect(res.success).toBe(true);
     expect(res.reportFilePath).toBe('/tmp/MolecularCloning/reports/pBR322-dapA_cloning_report.md');
     expect(res.gelSvgFilePath).toBe('/tmp/MolecularCloning/reports/pBR322-dapA_gel.svg');
+    expect(res.processSvgFilePath).toBe('/tmp/MolecularCloning/reports/pBR322-dapA_process.svg');
+    expect(res.delivery.processFigure).toBe('saved');
     expect(res.oligoCsvFilePath).toBe('/tmp/MolecularCloning/reports/pBR322-dapA_oligos.csv');
     expect(res.openedInTab).toBe(true);
     expect(res.documentId).toBe(42);
@@ -285,6 +336,9 @@ describe('CloningService.exportCloningProtocol persistence and workspace Markdow
     const savedMd = written.find(f => f.filePath.endsWith('_cloning_report.md'));
     const savedSvg = written.find(f => f.filePath.endsWith('_gel.svg'));
     expect(savedSvg.content).toContain('<svg ');
+    expect(written.find(f => f.filePath === res.processSvgFilePath).content).toBe(res.processSvg);
+    expect(savedMd.content).toContain('](./pBR322-dapA_process.svg)');
+    expect(savedMd.content).not.toContain('data:image/');
     expect(savedMd.content).toContain('](./pBR322-dapA_gel.svg)');
 
     expect(openMarkdownViewer).toHaveBeenCalledWith({
@@ -292,6 +346,44 @@ describe('CloningService.exportCloningProtocol persistence and workspace Markdow
       title: 'pBR322-dapA — Experimental Design Report',
       openInWindow: false,
     });
+  });
+
+  it('embeds a missing process SVG while keeping the versioned gel reference', async () => {
+    const record = makeRichConstruct();
+    const files = new Map();
+    vi.stubGlobal('ProjectArtifacts', { versionedBase: () => 'example__v2' });
+    window.electronAPI = {
+      writeNewFile: async (filePath, content) => {
+        if (filePath.endsWith('_process.svg')) throw new Error('Unavailable');
+        files.set(filePath, content);
+        return { success: true, filePath };
+      },
+    };
+    try {
+      const service = new CloningService({}, null);
+      service.store.artifacts.set(record.constructId, record);
+      const result = await service.exportCloningProtocol({ constructId: record.constructId, format: 'markdown' });
+      expect(result.processSvgFilePath).toBeNull();
+      expect(result.delivery.processFigure).toBe('not_saved');
+      const saved = files.get(result.reportFilePath);
+      expect(saved).toContain(CloningProtocolGenerator.svgToDataUri(result.processSvg));
+      expect(saved).toContain('](./example__v2_gel.svg)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('respects cancellation when writing the process SVG', async () => {
+    const record = makeRichConstruct();
+    const service = new CloningService({}, null);
+    service.store.artifacts.set(record.constructId, record);
+    const writeFile = vi.fn(async () => ({ canceled: true }));
+    const openMarkdownViewer = vi.fn();
+    window.electronAPI = { writeFile, openMarkdownViewer };
+    const result = await service.exportCloningProtocol({ constructId: record.constructId });
+    expect(result.delivery.processFigure).toBe('cancelled');
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(openMarkdownViewer).not.toHaveBeenCalled();
   });
 });
 

@@ -6516,12 +6516,13 @@ class ChatManager {
     const omitted = [];
 
     // Raw SVG XML is never needed inline in LLM context.
-    if (typeof payload.gelSvg === 'string') {
-      if (payload.gelSvg.length > 0) {
-        payload.gelSvgLength = payload.gelSvg.length;
-        omitted.push('gelSvg');
+    for (const field of ['gelSvg', 'processSvg']) {
+      if (typeof payload[field] !== 'string') continue;
+      if (payload[field].length > 0) {
+        payload[`${field}Length`] = payload[field].length;
+        omitted.push(field);
       }
-      delete payload.gelSvg;
+      delete payload[field];
     }
 
     // When the report has been persisted to disk, keep file paths and structured
@@ -6541,7 +6542,7 @@ class ChatManager {
       if (typeof payload.markdown === 'string') {
         payload.markdown = payload.markdown.replace(
           /data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+/g,
-          '[inline-gel-svg-omitted]'
+          '[inline-svg-omitted]'
         );
       }
       if (typeof payload.csvOligoSheet === 'string' && Array.isArray(payload.oligoOrderSheet)) {

@@ -343,6 +343,7 @@ describe('model-facing tool contracts', () => {
         gelPercentage: 1,
         gelLanes: [{ label: 'Construct', fragments: [7837, 1208], topology: 'linear', bands: new Array(20).fill({ y: 42 }) }],
         gelSvg: '<svg>' + '<rect width="10" height="10"/>'.repeat(400) + '</svg>',
+        processSvg: '<svg>' + '<circle r="10"/>'.repeat(600) + '</svg>',
         markdown: '# Full Report\n' + 'Section text '.repeat(900),
         csvOligoSheet: 'Name,Sequence_5_to_3\n' + 'row,ACGT\n'.repeat(200),
       },
@@ -359,6 +360,7 @@ describe('model-facing tool contracts', () => {
     expect(parsedExport.result.oligoCsvFilePath).toBe('/projects/MC/reports/pBR322-thrABC_oligos.csv');
     expect(parsedExport.result.constructId).toBe('cst_demo_1');
     expect(parsedExport.result.gelSvg).toBeUndefined();
+    expect(parsedExport.result.processSvg).toBeUndefined();
     expect(parsedExport.result.markdown).toBeUndefined();
     expect(parsedExport.result.oligoOrderSheet.some(o => o.name === 'thrABC_clone_F')).toBe(true);
 
