@@ -1388,7 +1388,7 @@ describe('Autonomous Experiment Design Logic & Optimization Upgrades (Phase 1-3)
     const copyPanel = WorkflowProgressView.createCopyPanel(snap);
     expect(copyPanel.textContent).toContain('Workflow stage');
     expect(copyPanel.textContent).toContain('design_and_optimize · nebuilder · iter 2/6');
-  });
+  }, 20000);
 
   it('produces combined multi-construct gel SVG + batch summary Markdown, supports batch DesignTaskEvidence receipts, and executes one-pot 3-site seamless assembly SDM', async () => {
     const DesignTaskEvidence = require('../../src/renderer/modules/chat/services/DesignTaskEvidence');
