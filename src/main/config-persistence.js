@@ -175,13 +175,19 @@ class ConfigStore {
   }
 
   load(registry, sender) {
-    const storage = chatStorageForSender(this.dir, registry, sender);
-    return serialize(this.dir, () => this.loadSections(storage));
-  }
-
-  async loadSections({ file, legacy }) {
+    const { file, legacy } = chatStorageForSender(this.dir, registry, sender);
     const paths = { ...this.paths, chat: file };
     if (file === null) delete paths.chat;
+    return serialize(this.dir, () => this.loadSections(paths, legacy));
+  }
+
+  // Model selection is profile-wide. Older profiles may still store it in config.json.
+  loadModelSettings() {
+    const { main, llm, chatboxSettings } = this.paths;
+    return serialize(this.dir, () => this.loadSections({ main, llm, chatboxSettings }));
+  }
+
+  async loadSections(paths, legacy) {
     const config = {};
     const diagnostics = [];
     for (const [section, filePath] of Object.entries(paths)) {
