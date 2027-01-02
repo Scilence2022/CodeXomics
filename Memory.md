@@ -9,7 +9,7 @@ CodeXomics is an AI-native genome browser (a bioinformatics desktop application)
 Current version sources:
 
 - `package.json`: `0.800.0`
-- `src/version.js`: major `0`, minor `800`, patch `0`, prerelease `` (none)
+- `src/version.js`: major `0`, minor `800`, patch `0`, no prerelease suffix
 - Display version: `v0.800`
 - Documentation release label: `v0.800.0`
 - Runtime baseline: Electron `43.8.7`, Node.js 22.12+ and npm 10+ for installs and builds. Standalone tests run on Node.js 20 and 22.
@@ -35,7 +35,7 @@ Core entry points:
   - `mcp-lifecycle.js`
   - `ipc-handlers.js`
   - `project-ipc.js`
-  - `tool-gateway.js` - the one main-process path into a genome window (MCP and CLI).
+  - `tool-gateway.js` - shared genome dispatch for Workspace Chat, MCP and CLI.
   - `cli-control-server.js` - the CLI's local socket; starts with the app.
   - `cli-console.js` - the in-app Command Line window.
   - `protocol-registry-service.js` - main-process registry for built-in and user wet-lab protocols (`src/data/protocols/` + `<userData>/protocols/`).
@@ -61,7 +61,7 @@ Core entry points:
 - `src/renderer/modules/cloning/` - closed-loop molecular cloning planner, 6-gate verifier, refiner, artifact store, and bench protocol/report generator.
 - `src/renderer/modules/protocol/` - deterministic `ProtocolRecipeEvaluator` for wet-lab reaction mix calculations.
 - `src/data/protocols/` - 29 built-in commercial kit and enzyme YAML protocols across 6 categories.
-- `.agent/skills/` - 4 built-in Agent Skills (`primer_design`, `molecular_cloning`, `protocol_catalog`, `protocol_reference_audit`) and 6 inactive experiment catalog templates under `templates/experiments/`.
+- `.agent/skills/` - 5 built-in Agent Skills (`autonomous_experiment_design`, `primer_design`, `molecular_cloning`, `protocol_catalog`, `protocol_reference_audit`) and 6 inactive experiment catalog templates under `templates/experiments/`.
 - `src/renderer/modules/core/` - VS Code-inspired extension infrastructure:
   - `ExtensionService.js`, `ExtensionHost.js`, `ExtensionContext.js`
   - `ContributionRegistry.js`, `CommandRegistry.js`
@@ -89,7 +89,7 @@ Important files:
 - `src/main/tool-registry-service.js` - loads and validates the runtime YAML registry. The legacy registry manager and system integration modules remain for historical tests.
 - `tools_registry/tool_categories.yaml` - category metadata.
 
-See [Agents.md](Agents.md#2-adding-or-changing-tools) for the current schema and tool counts.
+[Generated surface inventory](tools_registry/generated/tool-surfaces.json) records the shipped counts. A mapping can be an alias, a schema can lack a local handler, and the administrative MCP list can exceed a scoped client’s list. Use `npm run tool-registry:validate` to compare the generated files with live registrations.
 
 Tool classification rules:
 
@@ -102,18 +102,9 @@ Tool classification rules:
 
 `ChatManager.executeToolByName()` delegates to `ToolExecutionService.execute()`.
 
-Priority flow:
+Workspace Chat pins its target at turn start. `ToolExecutionService._dispatch()` checks caller restrictions and routes genome calls through the gateway before resolving local handlers. Registered services precede optional agent routing. Once an agent accepts a call, even an error or empty response ends that invocation. Remaining lookups cover MCP servers, eligible plugin functions, actions and local fallbacks.
 
-1. Agent settings tools.
-2. Extracted chat service classes.
-3. Multi-agent routing when enabled.
-4. MCP tools.
-5. Plugin integrator.
-6. Action manager.
-7. Microbe/genomics helper functions.
-8. `ChatManager[camelCaseMethod]()` or `ChatManager.executeLocalTool()` fallback.
-
-`LLMContextService.shouldAllowToolExecution()` filters tool calls before execution. Policies are hardcoded inline so behavior remains auditable.
+`LLMContextService.shouldAllowToolExecution()` delegates repeat decisions to `ToolExecutionPolicy`, which uses `ToolCapabilityPolicy` for categories. `ToolCallReview` handles user confirmation separately. A repeatable tool can still require approval.
 
 Key policy memory:
 
@@ -121,6 +112,13 @@ Key policy memory:
 - Re-runnable tools need explicit policy categories.
 - Primer design and benchmark tools need explicit policies because users commonly re-run them.
 - `wasToolExecutedSuccessfully()` reads structured execution records from `ConversationTranscriptService`. Assistant calls and matching results replay together in the provider's native protocol when all call IDs are available.
+
+### Turn lifecycle and failure diagnosis
+
+- `ChatManager` owns target binding, cancellation and receipt finalization. `ChatTurnRunner` runs provider rounds. `ConversationTranscriptService` groups calls with their results, records executions and trims history against the current model budget.
+- For a missing tool, inspect the snapshot, selected names and target scope. A rejected unadvertised name can trigger bounded expansion. Opening a genome during the turn can also unlock previously inapplicable tools and refresh target schemas.
+- For a target mismatch, compare the turn’s window IDs and load IDs in `src/main/ipc-workspace-chat.js`. An authorized in-turn load can change the pinned load, including when `open_construct_in_tab` populates a blank tab. A load outside the turn still invalidates stale context.
+- `TurnRequirements` and `DesignTaskEvidence` distinguish a requested effect from a completed invocation. A successful design can still lack a requested tab or saved report. Keep failed substeps and diagnostic codes available to `TurnRecovery`. `RuntimeReceipt` exposes bounded observations and excludes arbitrary tool payloads.
 
 ## 5. Multi-Agent System
 
@@ -153,6 +151,7 @@ Tool modules:
 
 - `navigation/NavigationTools.js`
 - `sequence/SequenceTools.js`
+- `evo2/`
 - `protein/ProteinTools.js`
 - `database/DatabaseTools.js`
 - `data/DataTools.js`
@@ -178,8 +177,8 @@ Modes:
 
 ### Command Line And ToolGateway
 
-- Three entry points share one executor: ChatBox calls `executeToolByName()` directly; MCP and the CLI reach it through `ToolGateway` and the renderer's `InternalMCPServer`. See `docs/architecture/TOOL_ENTRY_POINTS.md`.
-- The CLI never needs the MCP server. `CliControlServer` listens on `~/.codexomics/cli.sock` (named pipe on Windows) with a per-launch token; over-long socket paths fall back to the user temp directory.
+- Workspace Chat, MCP and the CLI reach genome windows through `ToolGateway` and the target renderer’s `InternalMCPServer`. Workspace-local tools stay in the chat host. See [Tool Entry Points](docs/architecture/TOOL_ENTRY_POINTS.md).
+- The default CLI transport works independently of MCP. Terminal users can select MCP with `--url`. `CliControlServer` listens on `~/.codexomics/cli.sock` (named pipe on Windows) with a per-launch token; over-long socket paths fall back to the user temp directory.
 - The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (see the [generated inventory](tools_registry/generated/tool-surfaces.json) for counts). MCP tools mode advertises administrative tools (enforcing `surfaces` from the manifest and including `mcp_auto_expose: true` tools).
 - CLI calls are marked `source: 'cli'` and `mutating`; mutating ones are refused (`BUSY`) during a ChatBox turn.
 - Fixed alongside: `InternalMCPServer` started after a fixed 200 ms delay and could miss its script on a cold start, leaving every MCP genome call to time out; it now waits for the script. The preload bridge blocked `mcp-agent-progress`, so agent progress never reached MCP clients. The dead `tool-execution` / `execute-tool-request` IPC route was removed.
@@ -196,7 +195,8 @@ Rules:
 - Cloud provider base URLs are `{provider}BaseUrl`.
 - Provider model dropdowns use an "Other (specify below)" option plus a hidden custom model input group.
 - The "Default Model" tab (`data-provider="models"`) writes `modelTypes.main` (`mainProvider` / `mainModel` / `mainCustomModel` element ids); `testConnection()` must not run against it.
-- Google tests use `v1beta`.
+- Google tests use `v1beta`. Gemini translates the canonical transcript at the provider boundary. Compatible providers share `OPENAI_COMPATIBLE_PROVIDERS` and the same request builder. `LLMReasoningProfiles` maps effort to supported model options.
+- `getModelCatalog()` combines shipped labels, remote lists and custom defaults for the composer and Default Model pane. Opening provider settings from Workspace Chat targets the workspace Settings document.
 
 ## 8. Visualization And Track State
 
@@ -206,6 +206,8 @@ Rendering stack:
 - Canvas paths for dense gene, read, and sequence displays.
 - Shared boilerplate in `CanvasRendererBase.js`.
 - Gene shapes extracted to `GeneShapeCreators.js`.
+
+A new internal view inherits the current display mode, visible tracks, filters, plasmid geometry and panel layout. `GenomeViewManager` then keeps these independent, including across save and restore. The underlying sequence and edit history belong to the genome tab. Search results carry a revision so a restored sidebar can discard hits invalidated by edits.
 
 Annotation track memory:
 
@@ -235,7 +237,7 @@ CodeXomics uses a VS Code-inspired extension host and plugin lifecycle:
 - `PluginSecurityValidator`, `PluginDependencyResolver`, `PluginResourceManager`, and `PluginUpdateManager` support validation, dependencies, resources, and updates.
 - `packages/marketplace-server/` serves marketplace data.
 
-Plugin API version: `2.0.0`.
+Plugin API version: `2.0.0`. The Settings marketplace persists sources across windows. `ProjectPluginLocks` and `src/main/plugin-project-environments.js` resolve versions per project and check integrity and publisher identity. `PluginUiThemes` and `PluginTrackPresets` consume declarative contributions. Installing a theme or palette grants no permission to run downloaded JavaScript.
 
 ## 10. UI Theme System
 
@@ -248,21 +250,17 @@ CSS source:
 - Feature-specific CSS files in `src/renderer/css/`
 - Theme preset files in `src/renderer/css/themes/`
 
-Current preset CSS files:
+`ThemeManager` defines AI Dynamic, Professional, Minimal, Elegant Gray, Midnight, Glacier, Pastel, Amy, Red, macOS Light and macOS Dark presets. Midnight is the factory choice. Saved appearance takes precedence.
 
-- `professional.css`
-- `minimal.css`
-- `pastel.css`
-- `elegant.css`
-- `midnight.css`
-
-The factory preset is Midnight. The saved user preference takes precedence.
+`data-canvas.css` styles genome, plasmid and sequence surfaces separately from application chrome. In Auto, dark styles use a light canvas and light styles inherit the theme. Switching between light and dark schemes via `switchStyle` resets an explicit canvas choice to Auto. `style-accents.css` supplies shared overrides.
 
 ## 11. Sequence Editing Vs. Task Checklist
 
+`editing/SequenceEditingCoordinator.js` synchronizes Browse, Immediate and Queue across the genome toolbar, plasmid view and sequence panel. `DirectSequenceEditSession` holds the working copy. Immediate changes suspend pending steps. Converting changes into queued steps requires a successful replay check. ChatBox and external edit commands use the queue.
+
 Two similarly named systems must remain separate:
 
-- Sequence editing actions mutate genome sequence state and are managed by `ActionManager`.
+- Queued sequence editing actions are managed by `ActionManager`.
 - Task checklist items track AI workflow progress and are managed by `TaskService`.
 
 Sequence tools include `copy_sequence`, `cut_sequence`, `paste_sequence`, `delete_sequence`, `insert_sequence`, `replace_sequence`, `get_action_list`, `clear_actions`, and `execute_actions`.
@@ -317,12 +315,10 @@ Security hardening and renderer boundary:
 - `src/main/security-utils.js` now centralizes secure web preferences and renderer CSP injection. Do not reintroduce `unsafe-eval` or direct renderer Node access to make a feature work.
 - `src/preload.js` maintains explicit allowlists for invoke/listen/send IPC channels. If a legitimate renderer channel is blocked, add it to the appropriate allowlist rather than exposing raw `ipcRenderer`.
 
-ChatBox startup and visibility:
+Workspace startup and search:
 
-- ChatBox visibility issues were caused by startup ordering and hardened-renderer side effects, not by a missing static DOM definition alone.
-- `ChatManager` initializes services before UI-dependent dragging/setup code so `UIService` exists when ChatBox UI initialization runs.
-- `renderer-modular.js` includes fallback ChatManager initialization and MCPBridge startup guards. MCPBridge should check whether the MCP WebSocket server is actually listening before opening a browser WebSocket, avoiding startup `ERR_CONNECTION_REFUSED` noise.
-- Startup-only warnings from missing optional modals, unavailable sequence data, and delayed primer/chat integration were quieted where they were normal during first render.
+- `workspace-host-manager.js` coordinates tab placement, including detachable Settings. The shared Workspace Chat host can run without genome services. Keep document identity separate from the owning genome and recheck selection before consuming a preview.
+- `WorkspaceSearch.js` and `src/main/workspace-search.js` support local and online search. Local mode avoids outbound searches. Source identifiers and citation references stay attached to the selected results. Reject stale turns and unrecognized references.
 
 Primer subsystem architecture (redesigned):
 
@@ -339,6 +335,8 @@ Configuration and BLAST under hardened renderer:
 
 Benchmark runtime:
 
+- In-app runs use production parity. Offline reports distinguish `oracle-assisted` from `production-parity`. Compare like modes and keep strict call traces separate from outcome evidence. Call-only tests record arguments without dispatch. Multi-turn workspace cases use isolated fixtures.
+
 - `LLMBenchmarkFramework` no longer depends on Node globals such as `global.gc`, direct `path.resolve`, or direct `fs`/`os` in the renderer.
 - Benchmark working-directory setup uses `ChatManager.setWorkingDirectory()`, which validates directories through main-process path-info IPC.
 - Benchmark automation sets `chatManager.benchmarkAutomationActive` and starts a run-level `ToolExecutionTracker` session. Individual tests set the current test id instead of ending the tracker session before evaluation.
@@ -353,9 +351,10 @@ Benchmark and file-loading tool aliases:
 - `FunctionCallsOrganizer`, `LLMContextService.shouldAllowToolExecution()`, and `BenchmarkEvaluatorBase.matchToolName()` must stay aligned with those aliases so planning, policy, execution, and benchmark scoring all agree.
 - When adding new aliases, update execution routing, organizer category mapping, policy lists, benchmark matching, and tests together.
 
-Recent regression tests added:
+Regression tests:
 
-- `test/unit/chatbox-visibility.test.js` covers ChatBox startup/visibility assumptions.
+- `test/unit/mid-turn-scope-and-recovery.test.js` covers allowed target changes and external drift.
+- `test/unit/runtime-receipt.test.js` covers cancellation, approval and privacy boundaries.
 - `test/unit/benchmark-report-generator.test.js` covers benchmark report generation from failed/minimal suite results.
 - `test/unit/benchmark-runtime-hardening.test.js` covers hardened benchmark runtime behavior and path-info IPC expectations.
 - `test/unit/file-loading-tool-aliases.test.js` covers file-loading alias routing, organizer classification, and benchmark alias matching.
@@ -393,6 +392,7 @@ Recent regression tests added:
 
 - Built-in wet-lab protocol catalog: 29 commercial kit & enzyme YAML definitions under `src/data/protocols/` across 6 categories (`cloning_assembly`, `pcr_polymerase`, `restriction_digest`, `mutagenesis`, `crispr_oligo`, `transformation_screening`), plus user custom protocols in `<userData>/protocols/`.
 - Main-process `ProtocolRegistryService` (`src/main/protocol-registry-service.js`) serves validated snapshots over `protocol-registry:*` IPC; `ProtocolManagerUI` (`src/protocol-manager.html`) provides browsing, active lab preset configuration, reaction mix calculation (`ProtocolRecipeEvaluator`), and custom protocol editing.
+- PDF import uses `src/shared/protocol-pdf-parser.js`. Extracted fields are editable drafts for review in Protocol Manager. Skills Manager (`src/skills-manager.html`, `SkillsManagerUI`) supports inspection, validation and authoring of user skills.
 - Five `protocol_management` tools (`list_protocols`, `get_protocol`, `select_experiment_protocols`, `calculate_protocol_mix`, `save_custom_protocol`) integrate protocols directly into Primer Designer, Autonomous Molecular Cloning, and ChatBox.
 - Workspace Chat supports `@` mentions (`WorkspaceProtocolReferences`) for both wet-lab protocols and linked project files, passing only whitelisted metadata/paths without mutating lab presets or workspace tab scope. Project Manager supports inserting versioned protocol references (`ProjectProtocolReferences`, `ProjectXMLHandler`).
 - Built-in protocol skills (`protocol_catalog`, `protocol_reference_audit`) and read-only experiment catalogs (`src/main/skill-experiment-catalog.js`, `experiment_catalog: true`, inherited protocol references) load experiment records on demand via `get_skill`.
@@ -402,6 +402,12 @@ Recent regression tests added:
 - User conversations are unified in **Workspace Chat** (`WorkspaceChatHost`, `WorkspaceConversation`), retiring legacy floating genome chat panels. Each live genome tab owns an isolated `GenomeToolExecutor` and domain services; agent/benchmark runs stay isolated from user chat history.
 - Workspace AI defaults to the most recently worked project on startup, supports Markdown report tabs as the Active Tab with ChatBox content access (`write_markdown_file`, `view_markdown_file`, `read_document`), and enforces explicit multi-genome `windowId` targeting with confirmation dialogs and opt-in **Full Access** mode.
 - Project Manager supports file multi-select, drag-and-drop moves on disk, safe delete, auto-refresh of external file changes, versioned protocol references, and a redesigned Details Panel with a draggable splitter and bottom selection bar. External tools open in workspace readers, Plasmid View has four dedicated settings panes, and the Welcome Screen includes direct Plasmid and supporting file-type buttons.
+
+### Project storage and review history
+
+- `ProjectPersistenceService` and `ProjectXMLHandler` handle the project manifest. `project-storage-route.js` selects catalog storage. Fresh profiles can start with SQLite while existing JSON catalogs have a separate migration path. Check the active route before diagnosing a missing project.
+- `ProjectRegistries` manages lab records. `ProjectExperiments` and `ProjectExperimentHistory` retain record versions and decisions. Review applies to the selected version. Withdrawal and dispute are recorded separately. `src/shared/report-evidence.js` handles report evidence, distinct from a reviewer’s decision.
+- `project-handoff-bundle.js` verifies transferred content and imports into a new project identity. For a copy or restore, check that the new manifest is independent of the source and that linked evidence still resolves.
 
 ## 15. Common Commands
 
@@ -415,6 +421,8 @@ npm run marketplace:start
 npm run start-full
 npm test
 npm run lint
+npm run tool-registry:generate
+npm run tool-registry:validate
 npm run version-sync
 npm run version-validate
 npm run docs:serve

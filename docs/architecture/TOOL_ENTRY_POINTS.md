@@ -1,12 +1,12 @@
 # Tool Entry Points
 
-CodeXomics tools can be started from three places. They differ in who calls them and how they connect, and share everything after that.
+CodeXomics tools can be started from three places. Genome calls share a gateway and target executor. Each entry point enforces its own access rules.
 
-| Entry point  | Caller                                  | Connection                                                      | Tool list                                          | Guide                                                   |
-| ------------ | --------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
-| ChatBox      | The model inside the app                | In-process                                                      | Selected per turn from the registry                | [User Guide](../user-guides/USER_GUIDE.md#ai-assistant) |
+| Entry point  | Caller                                  | Connection                                                      | Tool list                                                                                        | Guide                                                   |
+| ------------ | --------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| ChatBox      | The model inside the app                | In-process                                                      | Selected per turn from the registry                                                              | [User Guide](../user-guides/USER_GUIDE.md#ai-assistant) |
 | MCP server   | External AI clients (Claude, Cursor, …) | Authenticated HTTP on port 3002, started on demand              | `src/mcp-tools/` + `mcp_auto_expose` manifest tools, filtered by key scope, `surfaces`, and mode | [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)  |
-| Command line | People, scripts, workflow managers      | Local socket, always on while the app runs (or MCP via `--url`) | Built-in tools whose YAML `surfaces` include `cli` | [Command-Line Interface](../user-guides/CLI.md)         |
+| Command line | People, scripts, workflow managers      | Local socket, always on while the app runs (or MCP via `--url`) | Built-in tools whose YAML `surfaces` include `cli`                                               | [Command-Line Interface](../user-guides/CLI.md)         |
 
 ## One Executor
 
@@ -27,10 +27,13 @@ flowchart TB
   mcp --> gateway
   gateway -->|mcp-tool-call / mcp-tool-response| internal
   internal --> exec
-  chat --> exec
+  chat -->|workspace-local| local["ChatBox services"]
+  chat -->|pinned genome| gateway
 ```
 
-Everything below `executeToolByName()` (services, per-genome `GenomeToolExecutor`, the action manager, plugins) is the same for all three. User conversations are unified in Workspace Chat (`WorkspaceChatHost`, `WorkspaceConversation`), while each live genome tab runs its own isolated `GenomeToolExecutor`. A tool call from the CLI does what the same call from ChatBox does.
+`WorkspaceChatHost` hosts user conversations. Workspace-local tools can work without a genome. For genome operations, each live tab has an isolated `GenomeToolExecutor`. The diagram follows delegated MCP calls. Server-side handlers can answer directly.
+
+Workspace Chat checks the pinned target set before sending a batch. If a required window is missing or out of scope, the other calls are withheld. An authorized load within the turn can update its load ID through `ipc-workspace-chat.js`. A reload outside that turn invalidates the old binding.
 
 ## ToolGateway
 

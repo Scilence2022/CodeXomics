@@ -13,29 +13,15 @@ This page summarizes the repository rules that matter most to AI coding assistan
 
 ## Tool Changes
 
-When adding or changing an AI-callable tool, update all relevant surfaces:
+Use the [registration checklist](https://github.com/Scilence2022/CodeXomics/blob/main/Agents.md#2-adding-or-changing-tools) for schema, mapping, routing, policy and surface changes. Define retrieval keywords in YAML. `ToolRegistryService` supplies the snapshot to `DynamicToolsSnapshotAdapter` and `FunctionCallsOrganizer`.
 
-1. YAML schema in `tools_registry/<category>/<tool_name>.yaml`.
-2. `builtInToolsMap` in `tools_registry/builtin_tools_integration.js` for local built-ins.
-3. Keyword relevance rules in `analyzeBuiltInToolRelevance()`.
-4. Execution wiring in `ChatManager` or a service under `src/renderer/modules/chat/services/`.
-5. `src/renderer/modules/chat/constants/ToolNames.js`.
-6. `src/renderer/modules/FunctionCallsOrganizer.js`.
-7. Intent keywords in `tools_registry/registry_manager.js`.
-8. Category metadata in `tools_registry/tool_categories.yaml`.
-9. MCP definition/routing under `src/mcp-tools/` when external clients should see it.
-10. Explicit execution policy in `LLMContextService.shouldAllowToolExecution()`.
-11. Entry points: add `surfaces: [chatbox]` to the YAML for tools only the in-app model should see; otherwise the CLI offers it too.
-
-## Current Tool Facts
-
-See the [canonical tool inventory](https://github.com/Scilence2022/CodeXomics/blob/main/Agents.md#2-adding-or-changing-tools) for current registry and MCP counts.
+Run `npm run tool-registry:generate` followed by `npm run tool-registry:validate`. Check the [generated inventory](https://github.com/Scilence2022/CodeXomics/blob/main/tools_registry/generated/tool-surfaces.json) for surface names and counts. Generate `ToolNames.js` with the manifest.
 
 MCP agent mode intentionally exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 
 ## Entry Point Rules
 
-- ChatBox, MCP and the CLI share one executor. MCP and the CLI reach genome windows only through `src/main/tool-gateway.js`; do not add another main-to-renderer tool channel. [Tool Entry Points](../architecture/TOOL_ENTRY_POINTS.md)
+- Workspace Chat, MCP and the CLI reach genome windows through `src/main/tool-gateway.js`; do not add another main-to-renderer tool channel. [Tool Entry Points](../architecture/TOOL_ENTRY_POINTS.md)
 - The CLI must not depend on the MCP server, and its `--json` envelope, error codes and exit statuses are a public contract.
 - The Command Line window runs the real CLI and stays limited to it: no file reads, no `--url` or `--key-file`.
 
@@ -55,4 +41,7 @@ MCP agent mode intentionally exposes only `codexomics_chat`, `list_genome_tabs`,
 
 ## Policy Rules
 
-Tool execution policies are intentionally hardcoded in `LLMContextService.shouldAllowToolExecution()` for auditability. New tools should be placed in an explicit policy category; otherwise, they fall back to a same-parameters duplicate block.
+- `ToolCapabilityPolicy` defines categories. `ToolExecutionPolicy` handles repeat checks for the model loop. `ToolCallReview` handles approval separately.
+- Keep target changes bound to the active turn. Preserve failed steps and verify requested effects before claiming completion. See [Workspace turns and recovery](https://github.com/Scilence2022/CodeXomics/blob/main/Agents.md#5h-workspace-turns-evidence-and-recovery).
+- Keep review decisions tied to record versions. Treat imported protocol drafts and user skills as user-owned data. Preserve read-only built-ins.
+- See the [Developer Guide](DEVELOPER_GUIDE.md#testing) for focused regression checks.

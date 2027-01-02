@@ -36,14 +36,15 @@ the id of a built-in skill; the loader reports an error diagnostic and keeps the
 
 ### Built-in skills
 
-Four built-in skills ship in `.agent/skills/`:
+Five built-in skills ship in `.agent/skills/`:
 
-| Skill ID | Category | Purpose |
-| --- | --- | --- |
-| `primer_design` | `primer_design` | Validated PCR primer pair design with hairpin screening, genome-wide off-target scan, and Primers track save |
-| `molecular_cloning` | `cloning` | Closed-loop molecular cloning design, independent in-silico simulation, 6-gate verification, auto-repair, and diagnostic gel |
-| `protocol_catalog` | `protocol_management` | Search the live protocol library via `list_protocols` and distinguish built-in kits from user copies |
-| `protocol_reference_audit` | `protocol_management` | Audit saved protocol IDs or active lab presets against the current protocol catalog |
+| Skill ID                       | Category              | Purpose                                                                                                                      |
+| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `autonomous_experiment_design` | `cloning`             | Coordinates design workflows and tracks requested deliverables                                                               |
+| `primer_design`                | `primer_design`       | Validated PCR primer pair design with hairpin screening, genome-wide off-target scan, and Primers track save                 |
+| `molecular_cloning`            | `cloning`             | Closed-loop molecular cloning design, independent in-silico simulation, 6-gate verification, auto-repair, and diagnostic gel |
+| `protocol_catalog`             | `protocol_management` | Search the live protocol library via `list_protocols` and distinguish built-in kits from user copies                         |
+| `protocol_reference_audit`     | `protocol_management` | Audit saved protocol IDs or active lab presets against the current protocol catalog                                          |
 
 Six inactive experiment-catalog parent templates also live under `.agent/skills/templates/experiments/`.
 
@@ -161,6 +162,10 @@ therefore cannot move a benchmark score.
 For the same reason, `list_skills` and `get_skill` are listed in `BUILTIN_TOOL_EXEMPTIONS` in
 `test/unit/benchmark-suite-coverage.test.js` instead of being given benchmark cases.
 
+## Skills Manager
+
+Open the **Skills Manager** workspace tab to inspect guides, bundled resources, catalog entries and registry diagnostics. Fork a built-in guide to edit a user copy under a distinct ID. The workbench supports validation, import and export. After saving, check that the new ID is visible and that the built-in guide remains unchanged.
+
 ## Enabling and disabling
 
 Every skill has a toggle in the independent **Settings → AI Assistant → Skills** page (separate from the Agents execution settings). Changes save immediately; no additional Save action is needed. Disabled ids are persisted to
@@ -183,13 +188,14 @@ LLMContextService                 ChatManager.executeLocalTool
 (prompt index)                    (list_skills / get_skill)
 ```
 
-| Layer       | File                                                                  |
-| ----------- | --------------------------------------------------------------------- |
+| Layer       | File                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
 | Main        | `src/main/skill-registry-service.js`, `src/main/skill-experiment-catalog.js` |
-| IPC         | `src/main/ipc-handlers.js`, `src/main/ipc-registry.js`, `src/preload.js` |
-| Renderer    | `src/renderer/modules/chat/services/SkillService.js`                  |
-| Prompt      | `src/renderer/modules/chat/services/LLMContextService.js`             |
-| Settings UI | `src/renderer/modules/SkillsSettingsManager.js`                       |
+| IPC         | `src/main/ipc-handlers.js`, `src/main/ipc-registry.js`, `src/preload.js`     |
+| Renderer    | `src/renderer/modules/chat/services/SkillService.js`                         |
+| Prompt      | `src/renderer/modules/chat/services/LLMContextService.js`                    |
+| Workbench   | `src/skills-manager.html`, `src/renderer/modules/SkillsManagerUI.js`         |
+| Settings UI | `src/renderer/modules/SkillsSettingsManager.js`                              |
 
 The renderer never reads skill directories directly. It consumes sanitized JSON snapshots from the main
 process, matching the boundary already used by the tool registry.

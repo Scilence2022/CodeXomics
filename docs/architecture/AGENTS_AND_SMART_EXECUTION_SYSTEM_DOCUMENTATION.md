@@ -250,55 +250,21 @@ The Memory System tracks detailed performance metrics to monitor and optimize it
 
 ## Dynamic Tool Registration
 
-The Dynamic Tool Registration system transforms the platform from a monolithic architecture into a modular, intelligent, and scalable system for tool management. It is implemented as part of the tools_registry module.
-
 ### Architecture
 
-The Dynamic Tool Registration system consists of the following core components:
-
-1. **ToolsRegistryManager**: Loads and manages the tool registry
-2. **SystemIntegration**: Integrates the dynamic tool system with existing components
-3. **ToolsIntegrator**: Integrates multiple tool modules into a unified interface
-4. **Tool Definition Files**: YAML files that describe tool functionality and requirements
+`src/main/tool-registry-service.js` reads the YAML catalog. The renderer consumes a snapshot via `DynamicToolsSnapshotAdapter`. `ToolsIntegrator` assembles the MCP list separately using the manifest and custom modules.
 
 ### Tool Definition and Classification
 
-Tools are defined in YAML files organized by category. The system uses a hierarchical classification structure with 11 functional categories:
-
-1. **Navigation**: Genome browser navigation and state management
-2. **Sequence**: DNA/RNA sequence analysis and manipulation
-3. **Protein**: Protein structure analysis and visualization
-4. **Database**: Biological database integration
-5. **AI Analysis**: AI-powered analysis tools
-6. **Data Management**: Data annotation and export
-7. **Pathway**: Metabolic pathway visualization
-8. **Sequence Editing**: Sequence manipulation and editing
-9. **Plugin Management**: Plugin system management
-10. **Coordination**: Multi-agent coordination
-11. **External APIs**: External API integration
+The [category definitions](https://github.com/Scilence2022/CodeXomics/blob/main/tools_registry/tool_categories.yaml) group schemas. `builtInToolsMap` identifies local implementations. When a local tool is also exposed through MCP, it retains its built-in identity. See the [generated surface inventory](https://github.com/Scilence2022/CodeXomics/blob/main/tools_registry/generated/tool-surfaces.json) for counts.
 
 ### Tool Selection and Execution
 
-The system uses intelligent tool selection based on user intent and context. It analyzes user queries to determine the most relevant tools and generates optimized system prompts that include only the necessary tools.
+YAML keywords inform retrieval. The model receives a selection for the turn. A rejected unadvertised call can trigger bounded expansion. Opening a genome can also change the available scope. `FunctionCallsOrganizer` reads names and aliases from the snapshot.
 
 ### Integration with ChatBox
 
-The Dynamic Tool Registration system is integrated with the ChatBox through the `ChatManager` class. This integration replaces the monolithic system prompt approach with a dynamic, context-aware tool selection system.
-
-```javascript
-// Example of ChatManager integration with dynamic tools
-async initializeDynamicTools() {
-    try {
-        // Load SystemIntegration module
-        const { SystemIntegration } = await import('./tools_registry/system_integration.js');
-        this.dynamicTools = new SystemIntegration(this);
-        await this.dynamicTools.initialize();
-    } catch (error) {
-        console.error('Failed to initialize dynamic tools:', error);
-        this.dynamicToolsEnabled = false;
-    }
-}
-```
+`ChatTurnRunner` requests provider rounds. `ToolExecutionService` routes genome calls to the pinned target, resolves registered handlers and can delegate to a specialized agent. Once an agent owns an invocation, its failure ends that call. See [Tool Entry Points](TOOL_ENTRY_POINTS.md) for gateway routing and caller-specific restrictions.
 
 ## Smart Execution System
 
@@ -420,22 +386,7 @@ const results = await smartExecutor.smartExecute('Analyze this gene and show its
 
 ### Example 3: Registering a New Tool
 
-```yaml
-# tools_registry/sequence/my_new_tool.yaml
-tool_name: my_new_tool
-category: sequence
-description: Perform a specific sequence analysis
-type: function
-parameters:
-  - name: sequence
-    type: string
-    description: The DNA sequence to analyze
-    required: true
-  - name: parameter1
-    type: string
-    description: Additional parameter
-    required: false
-```
+Follow [list_views.yaml](https://github.com/Scilence2022/CodeXomics/blob/main/tools_registry/navigation/list_views.yaml) for a query with no required arguments. It uses `name`, bilingual keywords, an execution descriptor and an object schema for parameters. Follow the [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md#adding-a-tool) for mapping, policy, generation and test steps.
 
 ## Best Practices
 
