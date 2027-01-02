@@ -1203,7 +1203,7 @@ const INTERNAL_DOCUMENT_LABELS = Object.freeze({
   settings: 'Settings',
   skills: 'Skills Manager',
   project: 'Project Manager',
-  circos: 'Circos viewer',
+  circular: 'Circular Genome Plotter',
   svg: 'SVG viewer',
   image: 'Image viewer',
   json: 'JSON viewer',
@@ -1226,7 +1226,10 @@ function getWorkspaceDocumentMetadata(doc) {
         : {}),
     };
   }
-  const kind = Object.hasOwn(INTERNAL_DOCUMENT_LABELS, doc?.kind) ? doc.kind : 'internal';
+  // The window handle keeps its legacy kind. Workspace metadata is also
+  // displayed in ChatBox and sent to the model, so use the public name here.
+  const publicKind = doc?.kind === 'circos' ? 'circular' : doc?.kind;
+  const kind = Object.hasOwn(INTERNAL_DOCUMENT_LABELS, publicKind) ? publicKind : 'internal';
   return {
     id: doc?.contextId,
     kind,

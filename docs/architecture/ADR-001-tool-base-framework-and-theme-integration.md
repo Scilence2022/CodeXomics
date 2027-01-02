@@ -8,17 +8,17 @@
 
 ## Context
 
-### Problem 1: Circos Plotter ignores UI Style system
+### Problem 1: Circular Genome Plotter ignores UI Style system
 
-The Circos Genome Plotter (`src/circos-plotter.js`) operates in a separate BrowserWindow with:
+The Circular Genome Plotter (`src/circos-plotter.js`) operates in a separate BrowserWindow with:
 
 - **8 internal themes** (scientific, nature, ocean, sunset, arctic, cosmic, forest, monochrome) — completely independent of ThemeManager
 - **No CSS custom properties** — all styling is JS object-based, applied programmatically
-- **No `uiStyleChanged` event listener** — when the user switches UI style in the main window, Circos is unaffected
-- **Hardcoded colors in MultiTrackGeneManager** — gene track colors (`#3b82f6`, `#10b981`, etc.) don't respond to ANY theme (neither Circos internal nor ThemeManager)
-- **No IPC bridge for theme sync** — the main window broadcasts theme to Project Manager but not to Circos
+- **No `uiStyleChanged` event listener** — when the user switches UI style in the main window, Circular Genome Plotter is unaffected
+- **Hardcoded colors in MultiTrackGeneManager** — gene track colors (`#3b82f6`, `#10b981`, etc.) don't respond to ANY theme (neither Circular Genome Plotter internal nor ThemeManager)
+- **No IPC bridge for theme sync** — the main window broadcasts theme to Project Manager but not to Circular Genome Plotter
 
-This creates a disjointed user experience: switching from "Midnight" to "Professional" in the main window leaves the Circos window in whatever its own theme was.
+This creates a disjointed user experience: switching from "Midnight" to "Professional" in the main window leaves the Circular Genome Plotter window in whatever its own theme was.
 
 ### Problem 2: Deep architectural fragmentation
 
@@ -30,7 +30,7 @@ Across the entire CodeXomics tool ecosystem, there are **5 independent tool silo
 | MCP Tool Modules    | 13 modules   | None        | Identical interface, no enforcement |
 | YAML Registry       | 155 defs     | Schema only | Schema drifts from MCP definitions  |
 | AgentBase hierarchy | 7 agents     | AgentBase   | Only working hierarchy              |
-| Circos Plotter      | 1 standalone | None        | Own theme system, own lifecycle     |
+| Circular Genome Plotter      | 1 standalone | None        | Own theme system, own lifecycle     |
 
 **Concrete duplication examples:**
 
@@ -50,19 +50,19 @@ Across the entire CodeXomics tool ecosystem, there are **5 independent tool silo
 
 ## Decision
 
-### Part A: Circos Theme Integration (Immediate)
+### Part A: Circular Genome Plotter Theme Integration (Immediate)
 
-**Circos must respond to the app's UI Style system**, not replace it. The solution is a **bridge pattern**, not a merge:
+**Circular Genome Plotter must respond to the app's UI Style system**, not replace it. The solution is a **bridge pattern**, not a merge:
 
 1. **Add IPC theme bridge** — main window sends `broadcast-theme-to-circos` when `uiStyleChanged` fires, just like it already does for the Project Manager window
-2. **Add `CircosThemeBridge`** — a thin adapter in the Circos window that:
+2. **Add `CircosThemeBridge`** — a thin adapter in the Circular Genome Plotter window that:
    - Listens for `broadcast-theme-to-circos` IPC messages
-   - Maps ThemeManager presets to Circos theme selections (e.g., `midnight` → `cosmic`, `professional` → `scientific`, `default` → `nature`)
-   - Allows Circos to have its own scientific sub-themes WITHIN a UI style family
-3. **Derive Circos colors from CSS variables** — when the bridge detects a style change, it extracts `--primary-color`, `--bg-primary`, `--text-primary` etc. from the computed style and injects them into the Circos theme object
-4. **Keep Circos domain themes as sub-presets** — the 8 scientific themes (ocean, forest, etc.) become sub-selections WITHIN each UI style, not replacements for it
+   - Maps ThemeManager presets to Circular Genome Plotter theme selections (e.g., `midnight` → `cosmic`, `professional` → `scientific`, `default` → `nature`)
+   - Allows Circular Genome Plotter to have its own scientific sub-themes WITHIN a UI style family
+3. **Derive Circular Genome Plotter colors from CSS variables** — when the bridge detects a style change, it extracts `--primary-color`, `--bg-primary`, `--text-primary` etc. from the computed style and injects them into the Circular Genome Plotter theme object
+4. **Keep Circular Genome Plotter domain themes as sub-presets** — the 8 scientific themes (ocean, forest, etc.) become sub-selections WITHIN each UI style, not replacements for it
 
-**This is a bridge, not a replacement.** The Circos domain-specific themes serve a legitimate scientific purpose (publication-ready color schemes). They should coexist with the app-wide style system, not override it.
+**This is a bridge, not a replacement.** The Circular Genome Plotter domain-specific themes serve a legitimate scientific purpose (publication-ready color schemes). They should coexist with the app-wide style system, not override it.
 
 ### Part B: Tool Base Framework (Strategic)
 
@@ -237,7 +237,7 @@ class CanvasGenesRenderer extends VisualizationToolBase {
 | Adding theme support to a new renderer = 100+ lines of event wiring | `extends VisualizationToolBase` → theme support is automatic |
 | Creating a new MCP module = copy-paste + miss `executeClientTool`   | `extends McpToolModuleBase` → interface enforced             |
 | Fixing a canvas setup bug = change in 3 files                       | Change in 1 file (VisualizationToolBase)                     |
-| Circos ignores UI style switch entirely                             | Circos responds via IPC bridge + theme bridge                |
+| Circular Genome Plotter ignores UI style switch entirely                             | Circular Genome Plotter responds via IPC bridge + theme bridge                |
 | YAML schema drifts from MCP definitions silently                    | McpToolModuleBase validates schema at registration           |
 
 ### What becomes harder
@@ -248,11 +248,11 @@ class CanvasGenesRenderer extends VisualizationToolBase {
 | Breaking changes in ToolBase cascade everywhere                                 | Use **template methods** not hook callbacks. Base class controls flow; subclasses fill in blanks. Never change the signature of a template method.   |
 | Private fields (`#state`) prevent monkey-patching in tests                      | Provide `getState()` accessor. Tests can read state but not mutate it directly.                                                                      |
 | Migration cost: refactoring 17+ existing classes                                | **Incremental adoption**: new tools extend base classes immediately; existing tools migrate one at a time. No big-bang rewrite.                      |
-| Circos in separate BrowserWindow — CSS variables don't propagate across windows | Use IPC bridge (already proven pattern for Project Manager). Theme bridge extracts CSS vars on main side, sends color values via IPC.                |
+| Circular Genome Plotter in separate BrowserWindow — CSS variables don't propagate across windows | Use IPC bridge (already proven pattern for Project Manager). Theme bridge extracts CSS vars on main side, sends color values via IPC.                |
 
 ### What we're giving up
 
-1. **Circos's complete visual independence** — Currently Circos can look totally different from the main app. After the bridge, it will **coordinate** with the app style while keeping domain-specific sub-themes. This is a deliberate reduction of autonomy for consistency.
+1. **The plotter’s complete visual independence** — Currently Circular Genome Plotter can look totally different from the main app. After the bridge, it will **coordinate** with the app style while keeping domain-specific sub-themes. This is a deliberate reduction of autonomy for consistency.
 
 2. **Zero-cost addition of new tools** — Currently you just write a class. With the framework, you must decide which base to extend, implement required methods, and follow the lifecycle. This is **a feature, not a bug** — the discipline prevents the current chaos.
 
@@ -298,19 +298,19 @@ kernel.register('canvas-gene-renderer', {
 
 Continue with independent classes and copy-paste patterns. When a bug is found, fix it in all copies.
 
-**Verdict: Rejected.** The duplication is already at 3+ renderers and 13 MCP modules. Each new visualization tool (Circos was added recently; more will follow) will increase the maintenance burden linearly. The total cost of the framework (~300 lines of base classes) is less than the current duplication (~600 lines across renderers alone).
+**Verdict: Rejected.** The duplication is already at 3+ renderers and 13 MCP modules. Each new visualization tool (Circular Genome Plotter was added recently; more will follow) will increase the maintenance burden linearly. The total cost of the framework (~300 lines of base classes) is less than the current duplication (~600 lines across renderers alone).
 
 ---
 
 ## Implementation Roadmap
 
-### Phase 1: Circos Theme Bridge (1-2 days)
+### Phase 1: Circular Genome Plotter Theme Bridge (1-2 days)
 
 1. Add `broadcast-theme-to-circos` IPC handler in `main.js`
 2. Create `CircosThemeBridge` class in `src/circos-plotter.html`
-3. Map ThemeManager presets to Circos theme selections
-4. Derive Circos secondary colors from CSS variable values
-5. Test: switch UI style → Circos updates within 1 second
+3. Map ThemeManager presets to Circular Genome Plotter theme selections
+4. Derive Circular Genome Plotter secondary colors from CSS variable values
+5. Test: switch UI style → Circular Genome Plotter updates within 1 second
 
 ### Phase 2: ToolBase Foundation (2-3 days)
 
@@ -344,7 +344,7 @@ Continue with independent classes and copy-paste patterns. When a bug is found, 
 
 ## Success Criteria
 
-1. **Theme propagation**: Switching UI style in settings updates Circos within 1 second
+1. **Theme propagation**: Switching UI style in settings updates Circular Genome Plotter within 1 second
 2. **Zero duplication**: Canvas setup code appears in exactly 1 file (VisualizationToolBase)
 3. **New tool velocity**: Adding a new Canvas renderer requires < 50 lines of boilerplate (vs ~150 today)
 4. **Schema consistency**: MCP tool definitions and YAML registry have automated consistency check

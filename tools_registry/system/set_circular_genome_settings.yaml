@@ -1,16 +1,16 @@
 name: set_circular_genome_settings
 version: '1.0.0'
 description: >-
-  Adjust circular genome plot (Circos-style) parameters in one validated patch. Opens the source window's plotter if closed.
+  Adjust Circular Genome Plotter parameters in one validated patch. Opens the source window's plotter if closed.
   Send only fields to change. Use get_circular_genome_settings for exact chromosome and WIG names.
   Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB.
   This changes the figure, never genome data or files.
 category: system
 subcategory: interface_controls
 keywords:
-  - circos
+  - circular plotter
   - circular genome plot
-  - circos plot
+  - circular plot
   - plot parameters
   - plot settings
   - 环图

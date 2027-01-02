@@ -1,5 +1,5 @@
 /**
- * Circos datasets use zero-based, half-open intervals. Browser annotations
+ * Circular Genome Plotter datasets use zero-based, half-open intervals. Browser annotations
  * use one-based, inclusive coordinates and are converted at the source.
  */
 const CircosData = (() => {

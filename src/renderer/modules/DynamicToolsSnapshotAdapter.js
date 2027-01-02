@@ -627,7 +627,8 @@ class DynamicToolsSnapshotAdapter {
 
   prepareScoringQuery(query) {
     const text = String(query || '').toLowerCase();
-    const tokens = this.tokenizeSearchText(query);
+    // Accept legacy searches without publishing obsolete keywords to tool catalogs.
+    const tokens = this.tokenizeSearchText(String(query || '').replace(/\bcircos\b/gi, 'circular genome plot'));
     const terms = this.expandSearchTerms(tokens);
     return { text, terms, normalizedQuery: tokens.join(' ') };
   }
@@ -1304,10 +1305,10 @@ class DynamicToolsSnapshotAdapter {
 
   getVisibleTabTools(context) {
     const focus = context.workspaceFocus;
-    if (focus?.kind !== 'circos' || !focus.inScope || !focus.ownerWindowId) return [];
+    if (focus?.kind !== 'circular' || !focus.inScope || !focus.ownerWindowId) return [];
     const scoped = this.getScopedWindows(context);
     if (
-      !scoped.some(tab => tab.windowId === focus.id && tab.documentKind === 'circos') ||
+      !scoped.some(tab => tab.windowId === focus.id && tab.documentKind === 'circular') ||
       !scoped.some(tab => tab.windowId === focus.ownerWindowId && !tab.documentKind)
     ) {
       return [];
@@ -1713,9 +1714,9 @@ class DynamicToolsSnapshotAdapter {
         '\n- Visible tab at request start: ' +
         JSON.stringify(focus) +
         '. Resolve "this tab" here. Open genomes are separate data targets.';
-      if (focus.kind === 'circos') {
+      if (focus.kind === 'circular') {
         workspaceSection +=
-          '\n- Circular Genome Plotter (Circos): for capability questions describe layout, tracks, colors and zoom first. ' +
+          '\n- For questions about Circular Genome Plotter capabilities, describe layout, tracks, colors and zoom first. ' +
           (this.getVisibleTabTools(context).length
             ? 'For this plot use its associated genome windowId ' +
               focus.ownerWindowId +

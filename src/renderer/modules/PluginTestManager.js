@@ -40,7 +40,7 @@ class PluginTestManager {
     // Special test suite for the circular genome plotter if available
     this.registerTestSuite('circos-genome-plotter', {
       name: 'Circular Genome Plotter Test Suite',
-      description: 'Comprehensive circular genome (Circos-style) visualization tests',
+      description: 'Comprehensive Circular Genome Plotter tests',
       tests: this.createCircosTests(),
     });
 

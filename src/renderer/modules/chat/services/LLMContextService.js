@@ -1783,7 +1783,7 @@ Annotation & Data:
   - get_genome_info: Get genome metadata
 
 Circular genome plots:
-  - get_circular_genome_settings: Read the current circular genome plot (Circos-style figure), available tracks and chromosome colors without opening it
+  - get_circular_genome_settings: Read the current Circular Genome Plotter settings, available tracks and chromosome colors without opening it
   - set_circular_genome_settings: Change only requested plot fields, e.g. {"theme":"ocean","showTicks":true,"legendPosition":"bottom-left"}. Use {"reset":true} for defaults. Returns the applied settings.
   - toggle_circular_genome_plotter: Open, close or toggle the circular genome plot window
 

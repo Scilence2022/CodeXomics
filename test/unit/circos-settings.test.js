@@ -19,11 +19,23 @@ afterEach(() => {
 });
 const names = ['get_circular_genome_settings', 'set_circular_genome_settings'];
 
-describe('Circos tool discovery and routing', () => {
+describe('Circular Genome Plotter discovery and routing', () => {
+  it('publishes only the current name in tool descriptions, keywords and help', () => {
+    for (const name of [...names, 'toggle_circular_genome_plotter']) {
+      const { description, keywords } = manifest.toolsByName[name];
+      expect(description).toContain('Circular Genome Plotter');
+      expect([description, ...keywords].join(' ')).not.toMatch(/circos/i);
+    }
+    const page = new DOMParser().parseFromString(fs.readFileSync('src/circos-plotter.html', 'utf8'), 'text/html');
+    expect(page.body.textContent).not.toMatch(/circos/i);
+  });
+
   it('selects plot controls in English and Chinese and preserves the nested native schemas', () => {
     const adapter = new Adapter(manifest, {});
     const builtIns = new BuiltIns();
     for (const [query, name] of [
+      ['What are my current Circular Genome Plotter settings?', names[0]],
+      ['What are my current Circular settings?', names[0]],
       ['What are my current Circos settings?', names[0]],
       ['读取基因组环图的绘图参数', names[0]],
       ['隐藏环图上的连线', names[1]],
@@ -59,7 +71,7 @@ describe('Circos tool discovery and routing', () => {
   });
 });
 
-describe('Circos settings validation and live state', () => {
+describe('Circular Genome Plotter settings validation and live state', () => {
   let plot;
   let settings;
   let controls;

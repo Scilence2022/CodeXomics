@@ -1,13 +1,13 @@
 name: get_circular_genome_settings
 version: '1.0.0'
-description: 'Read live circular genome plot (Circos-style) settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circular_genome_settings to change plot parameters.'
+description: 'Read live Circular Genome Plotter settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circular_genome_settings to change plot parameters.'
 category: system
 subcategory: interface_controls
 keywords:
-  - circos
+  - circular plotter
   - circular genome plot
   - circular genome plotter
-  - circos plot
+  - circular plot
   - plot parameters
   - plot settings
   - 环图

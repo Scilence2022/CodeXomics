@@ -348,7 +348,7 @@ describe('Visible tab in a mixed workspace', () => {
   const windows = [
     { windowId: 'first', genomeName: 'background.gbk' },
     { windowId: 'owner', genomeName: 'source.gbk' },
-    ...['gel', 'circos'].map(documentKind => ({
+    ...['gel', 'circular'].map(documentKind => ({
       windowId: 'document-' + documentKind,
       documentKind,
       title: 'ignored-private-title',
@@ -396,11 +396,11 @@ describe('Visible tab in a mixed workspace', () => {
   }
 
   it('distinguishes the pinned plot from a gel and reserves controls for its actual source', async () => {
-    const plot = await capture('document-circos');
+    const plot = await capture('document-circular');
     const gel = await capture('document-gel');
     expect(plot.turn.workspaceFocus).toMatchObject({
-      kind: 'circos',
-      id: 'document-circos',
+      kind: 'circular',
+      id: 'document-circular',
       ownerWindowId: 'owner',
       metadataOnly: true,
       configuredMode: 'active',
@@ -410,6 +410,8 @@ describe('Visible tab in a mixed workspace', () => {
     expect(plot.context.genomeBrowser.genomeContextStatus).toBe('not_queried');
     expect(plot.message).not.toEqual(gel.message);
     expect(plot.message).not.toContain('ignored-private-title');
+    expect(plot.message).toContain('Circular Genome Plotter');
+    expect(plot.message + plot.prompt.systemPrompt).not.toMatch(/circos/i);
     expect(plot.prompt.systemPrompt).toContain('associated genome windowId owner');
     expect(plot.prompt.systemPrompt).not.toEqual(gel.prompt.systemPrompt);
     for (const tool of controls) {
@@ -425,8 +427,8 @@ describe('Visible tab in a mixed workspace', () => {
   });
 
   it('keeps document-only and unrelated selected scopes separate from the plot source', async () => {
-    for (const ids of [undefined, ['document-circos', 'first']]) {
-      const { chat, turn, prompt, message } = await capture('document-circos', 'risk', ids);
+    for (const ids of [undefined, ['document-circular', 'first']]) {
+      const { chat, turn, prompt, message } = await capture('document-circular', 'risk', ids);
       const read = { tool_name: 'get_circular_genome_settings' };
       expect(execution.workspaceTargetBlocks(chat, [read])[0].errorCode).toBe('WINDOW_TARGET_UNAVAILABLE');
       expect(turn.workspaceFocus.ownerStatus).toBe('out_of_scope');

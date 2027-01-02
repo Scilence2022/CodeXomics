@@ -1,6 +1,6 @@
 /* global CircosData */
 
-// The source renderer owns the sequences. Circos receives feature geometry
+// The source renderer owns the sequences. The circular plot receives feature geometry
 // and requested measurements, with a snapshot ID for subsequent requests.
 window.circosGenome = (() => {
   const snapshots = new Map();

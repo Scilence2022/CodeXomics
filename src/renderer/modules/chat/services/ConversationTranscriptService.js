@@ -93,7 +93,7 @@ class ConversationTranscriptService {
     settings: 'Settings',
     skills: 'Skills Manager',
     project: 'Project Manager',
-    circos: 'Circos viewer',
+    circular: 'Circular Genome Plotter',
     svg: 'SVG viewer',
     image: 'Image viewer',
     json: 'JSON viewer',

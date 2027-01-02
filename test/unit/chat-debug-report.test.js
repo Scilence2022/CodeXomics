@@ -530,7 +530,7 @@ describe('Copy Context request diagnostics', () => {
     const container = render(bubble('user', 'Question'));
     const receipt = { live: id => id === 1, snapshot: () => ({ source: 'chatbox' }) };
     c.runtimeReceipt = receipt;
-    c.activeTurnTarget = { targetIds: ['document-plot', 'A'], workspaceFocus: { kind: 'circos', ownerWindowId: 'A' } };
+    c.activeTurnTarget = { targetIds: ['document-plot', 'A'], workspaceFocus: { kind: 'circular', ownerWindowId: 'A' } };
     c.lastSystemPromptMetadata = { selectionReasons: { get_circular_genome_settings: 'visible tab' } };
     const trace = ChatDebugReport.beginDiagnostics(c, 1);
     trace.input(1, { messages: [{ role: 'user', content: 'old-input' }] });

@@ -80,6 +80,10 @@ describe('workspace internal document privacy', () => {
     const doc = document('private', kind);
     const result = await readWorkspaceDocumentTab(doc, { search: secret, maxChars: 1000 });
     expect(result).toMatchObject({ id: doc.contextId, metadataOnly: true });
+    if (kind === 'circos') {
+      expect(result).toMatchObject({ kind: 'circular', title: 'Circular Genome Plotter' });
+      expect(JSON.stringify(result)).not.toMatch(/circos/i);
+    }
     expect(JSON.stringify(result)).not.toContain(secret);
     expect(doc.webContents.getURL).not.toHaveBeenCalled();
     expect(doc.webContents.executeJavaScript).not.toHaveBeenCalled();

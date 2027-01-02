@@ -1,5 +1,5 @@
 {
-  "description": "Sample Circos-style data for E. coli K-12 genome",
+  "description": "Sample Circular Genome Plotter data for E. coli K-12 genome",
   "chromosomes": [
     {
       "name": "E.coli",

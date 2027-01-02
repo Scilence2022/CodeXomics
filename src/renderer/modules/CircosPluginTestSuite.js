@@ -1,13 +1,13 @@
 /**
  * CircosPluginTestSuite - Specialized test suite for the Circular Genome Plotter plugin
- * Provides comprehensive testing for the circular genome (Circos-style) visualization plugin
+ * Provides comprehensive testing for the Circular Genome Plotter plugin
  */
 class CircosPluginTestSuite {
   constructor() {
     this.testResults = [];
     this.isRunning = false;
 
-    console.log('CircosPluginTestSuite initialized');
+    console.log('Circular Genome Plotter test suite initialized');
   }
 
   /**
@@ -47,10 +47,10 @@ class CircosPluginTestSuite {
   }
 
   /**
-   * Run Circos Basic Test
+   * Run Circular Basic Test
    */
   async runCircosBasicTest() {
-    console.log('Running Circos Basic Test...');
+    console.log('Running Circular Basic Test...');
 
     const testResult = {
       name: 'Circular Genome Basic Test',
@@ -59,7 +59,7 @@ class CircosPluginTestSuite {
     };
 
     try {
-      // Test 1: Circos window creation capability
+      // Test 1: Circular window creation capability
       await this.testCircosWindowCreation(testResult);
 
       // Test 2: Basic data loading
@@ -76,20 +76,20 @@ class CircosPluginTestSuite {
       testResult.success = testResult.tests.every(t => t.success);
 
       this.testResults.push(testResult);
-      console.log(`✅ Circos Basic Test completed in ${testResult.duration}ms`);
+      console.log(`✅ Circular Basic Test completed in ${testResult.duration}ms`);
     } catch (error) {
       testResult.success = false;
       testResult.error = error.message;
       this.testResults.push(testResult);
-      console.error('❌ Circos Basic Test failed:', error);
+      console.error('❌ Circular Basic Test failed:', error);
     }
   }
 
   /**
-   * Run Circos Performance Test
+   * Run Circular Performance Test
    */
   async runCircosPerformanceTest() {
-    console.log('Running Circos Performance Test...');
+    console.log('Running Circular Performance Test...');
 
     const testResult = {
       name: 'Circular Genome Performance Test',
@@ -115,20 +115,20 @@ class CircosPluginTestSuite {
       testResult.success = testResult.tests.every(t => t.success);
 
       this.testResults.push(testResult);
-      console.log(`✅ Circos Performance Test completed in ${testResult.duration}ms`);
+      console.log(`✅ Circular Performance Test completed in ${testResult.duration}ms`);
     } catch (error) {
       testResult.success = false;
       testResult.error = error.message;
       this.testResults.push(testResult);
-      console.error('❌ Circos Performance Test failed:', error);
+      console.error('❌ Circular Performance Test failed:', error);
     }
   }
 
   /**
-   * Run Circos Theme Test
+   * Run Circular Theme Test
    */
   async runCircosThemeTest() {
-    console.log('Running Circos Theme Test...');
+    console.log('Running Circular Theme Test...');
 
     const testResult = {
       name: 'Circular Genome Theme Test',
@@ -154,20 +154,20 @@ class CircosPluginTestSuite {
       testResult.success = testResult.tests.every(t => t.success);
 
       this.testResults.push(testResult);
-      console.log(`✅ Circos Theme Test completed in ${testResult.duration}ms`);
+      console.log(`✅ Circular Theme Test completed in ${testResult.duration}ms`);
     } catch (error) {
       testResult.success = false;
       testResult.error = error.message;
       this.testResults.push(testResult);
-      console.error('❌ Circos Theme Test failed:', error);
+      console.error('❌ Circular Theme Test failed:', error);
     }
   }
 
   /**
-   * Run Circos Export Test
+   * Run Circular Export Test
    */
   async runCircosExportTest() {
-    console.log('Running Circos Export Test...');
+    console.log('Running Circular Export Test...');
 
     const testResult = {
       name: 'Circular Genome Export Test',
@@ -193,17 +193,17 @@ class CircosPluginTestSuite {
       testResult.success = testResult.tests.every(t => t.success);
 
       this.testResults.push(testResult);
-      console.log(`✅ Circos Export Test completed in ${testResult.duration}ms`);
+      console.log(`✅ Circular Export Test completed in ${testResult.duration}ms`);
     } catch (error) {
       testResult.success = false;
       testResult.error = error.message;
       this.testResults.push(testResult);
-      console.error('❌ Circos Export Test failed:', error);
+      console.error('❌ Circular Export Test failed:', error);
     }
   }
 
   /**
-   * Test Circos window creation capability
+   * Test Circular window creation capability
    */
   async testCircosWindowCreation(testResult) {
     const test = {
@@ -212,14 +212,14 @@ class CircosPluginTestSuite {
     };
 
     try {
-      // Check if Circos window can be created
+      // Check if Circular window can be created
 
 
       // Simulate window creation test
       await new Promise(resolve => setTimeout(resolve, 100));
 
       test.success = true;
-      test.message = 'Circos window creation capability verified';
+      test.message = 'Circular window creation capability verified';
       test.endTime = Date.now();
     } catch (error) {
       test.success = false;
@@ -284,7 +284,7 @@ class CircosPluginTestSuite {
       await new Promise(resolve => setTimeout(resolve, 200));
 
       test.success = true;
-      test.message = 'Default Circos plot rendered successfully';
+      test.message = 'Default Circular plot rendered successfully';
       test.renderingTime = 200;
       test.endTime = Date.now();
     } catch (error) {
