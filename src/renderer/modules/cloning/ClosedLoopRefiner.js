@@ -2251,6 +2251,8 @@ class ClosedLoopRefiner {
     };
 
     const vecPcrLabel = `${vecName} (vector PCR)`;
+    const partAttemptCache = new Map();
+    const vecAttemptCache = new Map();
     const iterations = [];
     let best = null;
     let lastFailure = null;
@@ -2414,24 +2416,29 @@ class ClosedLoopRefiner {
             const vecForwardTail = vecNShare > 0 ? workingParts[workingParts.length - 1].sequence.slice(-vecNShare) : '';
             const vecReverseTail =
               vec0Share > 0 ? Cloning.reverseComplement(workingParts[0].sequence.slice(0, vec0Share)) : '';
-            const vecPrep = this._prepareVectorByPcr({
-              vecSeq,
-              vecTopology,
-              vecFeatures,
-              vecName,
-              pos0,
-              forwardTail: vecForwardTail,
-              reverseTail: vecReverseTail,
-              targetTm,
-              minPrimerLength: state.minPrimerLength,
-              maxPrimerLength: state.maxPrimerLength,
-              maxTmDiffC,
-              excludePairKeys: state.excludeVectorPrimerPairs,
-              tmConditions,
-              pcrProtocol: protocols?.pcr || null,
-              Cloning,
-              Designer,
-            });
+            const vecCacheKey = `${state.method}|${pos0}|${vecForwardTail}|${vecReverseTail}|${targetTm}|${state.minPrimerLength}|${state.maxPrimerLength}|${state.excludeVectorPrimerPairs.join(',')}`;
+            let vecPrep = vecAttemptCache.get(vecCacheKey);
+            if (!vecPrep) {
+              vecPrep = this._prepareVectorByPcr({
+                vecSeq,
+                vecTopology,
+                vecFeatures,
+                vecName,
+                pos0,
+                forwardTail: vecForwardTail,
+                reverseTail: vecReverseTail,
+                targetTm,
+                minPrimerLength: state.minPrimerLength,
+                maxPrimerLength: state.maxPrimerLength,
+                maxTmDiffC,
+                excludePairKeys: state.excludeVectorPrimerPairs,
+                tmConditions,
+                pcrProtocol: protocols?.pcr || null,
+                Cloning,
+                Designer,
+              });
+              vecAttemptCache.set(vecCacheKey, vecPrep);
+            }
             vectorPrimers = vecPrep.vectorPrimers;
             vectorPcr = vecPrep.vectorPcr;
             linVec = vecPrep.linearizedVec;
@@ -2496,37 +2503,45 @@ class ClosedLoopRefiner {
                   ? currentLinVecRaw.slice(0, rightShare)
                   : workingParts[i + 1].sequence.slice(0, rightShare)
                 : '';
-            const designed = Designer.designCloningPrimers(p.sequence, {
-              method: state.method,
-              vectorLeftFlank: leftFlank,
-              vectorRightFlank: rightFlank,
-              targetTm: state.partTargetTms.get(p.name) ?? targetTm,
-              minPrimerLength: state.minPrimerLength,
-              maxPrimerLength: state.maxPrimerLength,
-              ...(maxTmDiffC ? { maxTmDiffC } : {}),
-              excludePairKeys,
-              ...(tmConditions ? { conditions: tmConditions } : {}),
-              ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
-            });
-            if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
-            const tmpl = p.pcrTemplate?.sequence
-              ? {
-                  sequence: p.pcrTemplate.sequence,
-                  topology: p.pcrTemplate.topology || 'linear',
-                  chromosome: p.pcrTemplate.name || p.name,
-                  features: p.pcrTemplate.features || p.features,
-                }
-              : { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features };
-            const pcr = Cloning.pcr(
-              {
-                forward: designed.best.forward.sequence,
-                reverse: designed.best.reverse.sequence,
-                forwardTail: designed.best.forward.fivePrimeTail,
-                reverseTail: designed.best.reverse.fivePrimeTail,
-              },
-              { ...tmpl, ...(tmConditions ? { bindingStringency: tmConditions } : {}) }
-            );
-            partPrimers.push({ part: p.name, ...designed.best });
+            const partTargetTm = state.partTargetTms.get(p.name) ?? targetTm;
+            const partCacheKey = `${state.method}|${i}|${p.name}|${p.sequence.length}|${leftFlank}|${rightFlank}|${partTargetTm}|${state.minPrimerLength}|${state.maxPrimerLength}|${excludePairKeys.join(',')}`;
+            let cachedPart = partAttemptCache.get(partCacheKey);
+            if (!cachedPart) {
+              const designed = Designer.designCloningPrimers(p.sequence, {
+                method: state.method,
+                vectorLeftFlank: leftFlank,
+                vectorRightFlank: rightFlank,
+                targetTm: partTargetTm,
+                minPrimerLength: state.minPrimerLength,
+                maxPrimerLength: state.maxPrimerLength,
+                ...(maxTmDiffC ? { maxTmDiffC } : {}),
+                excludePairKeys,
+                ...(tmConditions ? { conditions: tmConditions } : {}),
+                ...(protocols?.pcr ? { pcrProtocol: protocols.pcr } : {}),
+              });
+              if (!designed.best) throw new Error(`Could not design ${state.method} primers for part "${p.name}".`);
+              const tmpl = p.pcrTemplate?.sequence
+                ? {
+                    sequence: p.pcrTemplate.sequence,
+                    topology: p.pcrTemplate.topology || 'linear',
+                    chromosome: p.pcrTemplate.name || p.name,
+                    features: p.pcrTemplate.features || p.features,
+                  }
+                : { sequence: p.sequence, topology: 'linear', chromosome: p.name, features: p.features };
+              const pcr = Cloning.pcr(
+                {
+                  forward: designed.best.forward.sequence,
+                  reverse: designed.best.reverse.sequence,
+                  forwardTail: designed.best.forward.fivePrimeTail,
+                  reverseTail: designed.best.reverse.fivePrimeTail,
+                },
+                { ...tmpl, ...(tmConditions ? { bindingStringency: tmConditions } : {}) }
+              );
+              cachedPart = { best: designed.best, pcr };
+              partAttemptCache.set(partCacheKey, cachedPart);
+            }
+            const { best: designedBest, pcr } = cachedPart;
+            partPrimers.push({ part: p.name, ...designedBest });
             partPcrResults.push({ label: p.name, pcrResult: pcr });
             simulatedParts.push({
               name: p.name,

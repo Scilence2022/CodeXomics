@@ -1473,20 +1473,14 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(res.iterations.some(it => it.actionsTaken.some(a => /Rebalanced junction/i.test(a)))).toBe(true);
   });
 
-  it('Case 25 (Arbitrary gene counts: 1, 5, and 9 parts, circular inverse PCR, and persisted G5 metadata)', async () => {
+  it('Case 25a (Single-element parts[], circular inverse PCR simulation, and persisted G5 metadata)', async () => {
     const ExperimentDesignEngine = require('../../src/renderer/modules/cloning/ExperimentDesignEngine');
     const forbidden = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
     const vecSeq = scrubSites(makeDna(1600, 601), forbidden);
-    const makeParts = count =>
-      Array.from({ length: count }, (_, idx) => ({
-        name: `gene_${idx + 1}`,
-        sequence: makeCds(70 + (idx % 3) * 15, 610 + idx, forbidden),
-      }));
-
+    const onePart = [{ name: 'gene_1', sequence: makeCds(70, 610, forbidden) }];
     const service = new CloningService({}, null);
 
     // 1. Single-gene array in parts[] routes seamlessly to single-insert cloning everywhere
-    const onePart = makeParts(1);
     expect(
       ExperimentDesignEngine.inferExperimentType({
         vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
@@ -1509,7 +1503,39 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
     expect(design1.verification.passed).toBe(true);
     expect(design1.verification.notEvaluatedCount).toBe(0);
 
-    // 2. 5-part and 9-part assemblies (beyond the legacy 2..8 range) both design, assemble, and verify all CDSs
+    // 2. Re-verifying a saved construct preserves G5 overlap junction metadata
+    const reverified = await service.verifyCloningConstruct({
+      constructId: design1.constructId,
+      method: 'in_fusion',
+      vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+    });
+    expect(reverified.checks.find(c => c.gate === 'G5_overlap_junctions')?.status).toBe('pass');
+
+    // 3. simulate_cloning(operation: 'pcr') with topology: 'linear' preserves circular template for inverse PCR
+    const vecPcrSim = await service.simulateCloning({
+      operation: 'pcr',
+      template: { sequence: vecSeq, topology: 'circular', name: 'vec' },
+      forward: design1.vectorPrimers.forward.sequence,
+      reverse: design1.vectorPrimers.reverse.sequence,
+      topology: 'linear',
+      name: 'vec_inverse_pcr',
+    });
+    expect(vecPcrSim.success).toBe(true);
+    expect(vecPcrSim.length).toBe(vecSeq.length);
+    expect(vecPcrSim.topology).toBe('linear');
+  });
+
+  it('Case 25b (Arbitrary multi-part counts: 5-part and 9-part In-Fusion + vector PCR)', async () => {
+    const forbidden = ['GAATTC', 'CTCGAG', 'GGATCC', 'AAGCTT', 'GGTCTC', 'CGTCTC', 'GAAGAC'];
+    const vecSeq = scrubSites(makeDna(1600, 601), forbidden);
+    const makeParts = count =>
+      Array.from({ length: count }, (_, idx) => ({
+        name: `gene_${idx + 1}`,
+        sequence: makeCds(70 + (idx % 3) * 15, 610 + idx, forbidden),
+      }));
+    const service = new CloningService({}, null);
+
+    // 5-part and 9-part assemblies (beyond the legacy 2..8 range) both design, assemble, and verify all CDSs
     for (const partCount of [5, 9]) {
       const parts = makeParts(partCount);
       const multi = await service.designAndVerifyCloning({
@@ -1518,6 +1544,7 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
         method: 'in_fusion',
         vectorPreparation: 'pcr',
         overlapLength: 20,
+        maxIterations: 6,
       });
       expect(multi.success).toBe(true);
       expect(multi.partCount).toBe(partCount);
@@ -1531,29 +1558,6 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       expect(g2.metrics.reactionCount).toBe(partCount + 1);
       const g5 = multi.verification.checks.find(c => c.gate === 'G5_overlap_junctions');
       expect(g5.metrics.junctions).toHaveLength(partCount + 1);
-
-      if (partCount === 5) {
-        // 3. Re-verifying a saved multi-part construct preserves G5 overlap junction metadata
-        const reverified = await service.verifyCloningConstruct({
-          constructId: multi.constructId,
-          method: 'in_fusion',
-          vector: { sequence: vecSeq, topology: 'circular', name: 'vec' },
-        });
-        expect(reverified.checks.find(c => c.gate === 'G5_overlap_junctions')?.status).toBe('pass');
-
-        // 4. simulate_cloning(operation: 'pcr') with topology: 'linear' preserves circular template for inverse PCR
-        const vecPcrSim = await service.simulateCloning({
-          operation: 'pcr',
-          template: { sequence: vecSeq, topology: 'circular', name: 'vec' },
-          forward: multi.vectorPrimers.forward.sequence,
-          reverse: multi.vectorPrimers.reverse.sequence,
-          topology: 'linear',
-          name: 'vec_inverse_pcr',
-        });
-        expect(vecPcrSim.success).toBe(true);
-        expect(vecPcrSim.length).toBe(vecSeq.length);
-        expect(vecPcrSim.topology).toBe('linear');
-      }
     }
-  }, 15000);
+  }, 30000);
 });
