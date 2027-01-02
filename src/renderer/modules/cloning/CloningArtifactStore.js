@@ -17,6 +17,7 @@ class CloningArtifactStore {
     this.storageKey = 'cloningConstructs';
     this.artifacts = new Map();
     this._parsedFileCache = new Map();
+    this._inFlightFileParses = new Map();
     this._serial = 0;
   }
 
@@ -404,13 +405,23 @@ class CloningArtifactStore {
     const filePath = String(ref.filePath || '').trim();
     let parsed = this._parsedFileCache.get(filePath);
     if (!parsed) {
-      const text = await this._readSequenceFileText(filePath, toolName);
-      parsed = CloningArtifactStore.parseSequenceFileText(text, filePath);
-      if (this._parsedFileCache.size >= 12) {
-        const oldest = this._parsedFileCache.keys().next().value;
-        this._parsedFileCache.delete(oldest);
+      let pending = this._inFlightFileParses.get(filePath);
+      if (!pending) {
+        pending = (async () => {
+          const text = await this._readSequenceFileText(filePath, toolName);
+          const result = CloningArtifactStore.parseSequenceFileText(text, filePath);
+          if (this._parsedFileCache.size >= 12) {
+            const oldest = this._parsedFileCache.keys().next().value;
+            this._parsedFileCache.delete(oldest);
+          }
+          this._parsedFileCache.set(filePath, result);
+          return result;
+        })().finally(() => {
+          this._inFlightFileParses.delete(filePath);
+        });
+        this._inFlightFileParses.set(filePath, pending);
       }
-      this._parsedFileCache.set(filePath, parsed);
+      parsed = await pending;
     }
 
     // Build a lightweight virtual browser view so geneName / start-end extraction reuses exact logic

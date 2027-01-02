@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2027-01-02T05:55:45.972Z",
-  "registryHash": "d84c8e9142602db185f83cc1669fbbf6e924024df9f9504207ae3cdf1c2891a4",
+  "generatedAt": "2027-01-02T08:32:54.390Z",
+  "registryHash": "2b1b43d27fcadb993b7f77b6a2311592dfe95bb563d1150ded426fc63e296e0c",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -35015,7 +35015,7 @@
           },
           "folder": {
             "type": "string",
-            "description": "Project-relative folder path, e.g. genomes/run1. / means root. Parent for create_folder, destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all files."
+            "description": "Project-relative folder path, e.g. genomes, plasmids, or genomes/run1. / means root. Filters list_files/find_files to that folder, sets parent for create_folder, or destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all folders."
           },
           "fileIds": {
             "type": "array",
@@ -35046,7 +35046,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 100,
-            "description": "Page size, default 50. For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
+            "description": "Page size (default 12 for list_files/find_files to stay within response size limits; default 50 for other paginated actions). For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
           },
           "view": {
             "type": "string",
@@ -70352,7 +70352,7 @@
           },
           "folder": {
             "type": "string",
-            "description": "Project-relative folder path, e.g. genomes/run1. / means root. Parent for create_folder, destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all files."
+            "description": "Project-relative folder path, e.g. genomes, plasmids, or genomes/run1. / means root. Filters list_files/find_files to that folder, sets parent for create_folder, or destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all folders."
           },
           "fileIds": {
             "type": "array",
@@ -70383,7 +70383,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 100,
-            "description": "Page size, default 50. For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
+            "description": "Page size (default 12 for list_files/find_files to stay within response size limits; default 50 for other paginated actions). For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
           },
           "view": {
             "type": "string",

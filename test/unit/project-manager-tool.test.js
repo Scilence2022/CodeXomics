@@ -599,4 +599,55 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(m.sortBy).toBe('modified');
     expect(m.sortDirection).toBe('desc');
   });
+
+  it('defaults list_files to 12 items and prioritizes canonical source files over generated versioned artifacts on query', async () => {
+    const ProjectArtifacts = require('../../src/shared/project-artifacts');
+    vi.stubGlobal('ProjectArtifacts', ProjectArtifacts);
+    project.files = [];
+    for (let i = 1; i <= 15; i++) {
+      const ts = 1798499400000 + i * 1000;
+      project.files.push({
+        id: `art_${i}`,
+        name: `pBR322-lysC_Design_${String(i).padStart(2, '0')}__cxv-${ts}-0128d3e9-cst_run_${i}__.gbk`,
+        folder: ['plasmids'],
+        path: `/one/plasmids/pBR322-lysC_Design_${String(i).padStart(2, '0')}__cxv-${ts}-0128d3e9-cst_run_${i}__.gbk`,
+        size: 11000,
+      });
+    }
+    project.files.push({
+      id: 'src_pbr322',
+      name: 'PBR322.gb',
+      folder: ['plasmids'],
+      path: '/one/plasmids/PBR322.gb',
+      size: 24603,
+    });
+    project.files.push({
+      id: 'src_ecoli',
+      name: 'ECOLI.gbk',
+      folder: ['genomes'],
+      path: '/one/genomes/ECOLI.gbk',
+      size: 25894063,
+    });
+
+    // Default page size for list_files is 12 (stays inside 10KB tool feedback budget)
+    const defaultPage = await ok('list_files');
+    expect(defaultPage.total).toBe(17);
+    expect(defaultPage.items).toHaveLength(12);
+    expect(defaultPage.nextOffset).toBe(12);
+
+    // Query without explicit sortBy ranks exact source file PBR322.gb #1 ahead of pBR322-* versioned artifacts
+    const queryPbr = await ok('list_files', { query: 'pBR322' });
+    expect(queryPbr.total).toBe(16);
+    expect(queryPbr.items[0].id).toBe('src_pbr322');
+    expect(queryPbr.items[0].name).toBe('PBR322.gb');
+
+    // Extension query ".gb" surfaces both canonical source files ahead of generated artifacts
+    const queryGb = await ok('list_files', { query: '.gb' });
+    expect(queryGb.items.slice(0, 2).map(f => f.id)).toEqual(['src_ecoli', 'src_pbr322']);
+
+    // Explicit limit and sortBy continue to behave deterministically
+    const explicit = await ok('list_files', { query: 'pBR322', sortBy: 'name', sortDirection: 'asc', limit: 20 });
+    expect(explicit.items).toHaveLength(16);
+    expect(explicit.nextOffset).toBeNull();
+  });
 });

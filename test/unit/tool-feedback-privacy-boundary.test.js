@@ -258,11 +258,14 @@ describe('compact metadata for oversized local feedback', () => {
     expect(JSON.parse(message.content)).toMatchObject({
       executionStatus: 'success',
       payloadOmitted: true,
+      truncatedBySizeLimit: true,
+      suggestedPageSize: 5,
       fileIds: ['file_1'],
       projectId: 'p',
       nextOffset: 2,
       total: 10,
     });
+    expect(JSON.parse(message.content)).not.toHaveProperty('detailsOmitted');
     const fallback = [];
     service.appendToolRoundToHistory(fallback, {
       toolsToExecute: [{ tool_name: 'manage_project' }],

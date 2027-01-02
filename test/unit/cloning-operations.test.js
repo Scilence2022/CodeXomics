@@ -477,4 +477,39 @@ describe('GenBank export', () => {
     expect(cds.strand).toBe(-1);
     expect(CloningOperations.toFasta(product)).toMatch(/^>pcr-product /);
   });
+
+  it('strips each primer own 5-prime tail and honors bindingStringency Tm conditions for minus-strand (R+F) PCR', () => {
+    const PrimerDesigner = require('../../src/renderer/modules/PrimerDesigner');
+    const template = random(1800, 91);
+    // Minus-strand target gene encoded on the bottom strand of `template`
+    const senseInsert = CloningOperations.reverseComplement(template.slice(400, 1200));
+    const fwdTail = 'ATGCGTACGT'; // 10 bp
+    const revTail = 'GCTAGCTAGCATCGATCGAT'; // 20 bp (asymmetric vs fwdTail!)
+    const fwdAnneal = senseInsert.slice(0, 20);
+    const revAnneal = CloningOperations.reverseComplement(senseInsert.slice(-20));
+    const q5Conds = { naConcentration: 0.05, mgConcentration: 0.002, dntpConcentration: 0.0008, primerConcentration: 5e-7 };
+
+    const product = CloningOperations.pcr(
+      {
+        forward: fwdTail + fwdAnneal,
+        reverse: revTail + revAnneal,
+        forwardTail: fwdTail,
+        reverseTail: revTail,
+      },
+      {
+        sequence: template,
+        topology: 'linear',
+        chromosome: 'chr1',
+        features: [],
+        bindingStringency: q5Conds,
+      }
+    );
+
+    expect(product.sequence).toBe(fwdTail + senseInsert + CloningOperations.reverseComplement(revTail));
+    const expectedFTm = Number(PrimerDesigner.calculateTm(fwdAnneal, q5Conds).toFixed(2));
+    const expectedRTm = Number(PrimerDesigner.calculateTm(revAnneal, q5Conds).toFixed(2));
+    expect(product.thermodynamics.forwardAnnealTm).toBe(expectedFTm);
+    expect(product.thermodynamics.reverseAnnealTm).toBe(expectedRTm);
+    expect(product.thermodynamics.tmDifference).toBe(Number(Math.abs(expectedFTm - expectedRTm).toFixed(2)));
+  });
 });
