@@ -1025,6 +1025,8 @@ class CloningService {
           metadata: {
             insertInterval: oligoRes.construct.insertInterval || null,
             enzymes: oligoRes.enzymes,
+            vectorName: vector.name,
+            insertName: params.insertName,
             vectorLengthBp: vector.sequence.length,
             initialMethod: 'oligo_annealing',
             strategySelectionSource: oligoSelectionSource,
@@ -1387,6 +1389,7 @@ class CloningService {
           detail: multi.construct.detail || [],
           warnings: multi.construct.warnings || [],
           metadata: {
+            vectorName: vector.name,
             vectorLengthBp: vector.sequence.length,
             vectorPreparation: multi.vectorPreparation || 'linearized',
             linearizationMode: multi.linearizationMode || null,
@@ -1655,6 +1658,8 @@ class CloningService {
         metadata: {
           insertInterval:
             loopResult.construct.insertInterval || loopResult.verificationPrimers?.insertInterval || null,
+          vectorName: vector.name,
+          insertName: insert.name,
           vectorLengthBp: vector.sequence.length,
           vectorPreparation: loopResult.vectorPreparation || 'linearized',
           linearizationMode: loopResult.linearizationMode || null,
@@ -1832,9 +1837,9 @@ class CloningService {
 
   // --- export_cloning_protocol ---
 
-  async _persistCloningReportFiles(record, { markdownForFile, gelSvg, csvOligoSheet } = {}) {
+  async _persistCloningReportFiles(record, { markdownForFile, processSvg, gelSvg, csvOligoSheet } = {}) {
     if (typeof window === 'undefined' || !window.electronAPI) {
-      return { reportFilePath: null, gelSvgFilePath: null, oligoCsvFilePath: null };
+      return { reportFilePath: null, processSvgFilePath: null, gelSvgFilePath: null, oligoCsvFilePath: null };
     }
     const safeBase =
       String(record?.name || record?.constructId || 'construct')
@@ -1845,6 +1850,7 @@ class CloningService {
     const outputBase = versioned ? window.ProjectArtifacts.versionedBase(safeBase, record.constructId) : safeBase;
     const reportSuffix = record?.operation === 'pcr' ? '_pcr_report.md' : '_cloning_report.md';
     const reportFileName = `${outputBase}${reportSuffix}`;
+    const processFileName = `${outputBase}_process.svg`;
     const gelFileName = `${outputBase}_gel.svg`;
     const csvFileName = `${outputBase}_oligos.csv`;
 
@@ -1852,10 +1858,11 @@ class CloningService {
       record?.metadata?.sourceFiles?.vectorFilePath || record?.metadata?.sourceFiles?.insertFilePath || null;
 
     let reportFilePath = null;
+    let processSvgFilePath = null;
     let gelSvgFilePath = null;
     let oligoCsvFilePath = null;
 
-    const cancelledSave = () => ({ reportFilePath, gelSvgFilePath, oligoCsvFilePath, cancelled: true });
+    const cancelledSave = () => ({ reportFilePath, processSvgFilePath, gelSvgFilePath, oligoCsvFilePath, cancelled: true });
     if (refPath && typeof write === 'function') {
       const normalized = String(refPath).replace(/\\/g, '/');
       const lastSlash = normalized.lastIndexOf('/');
@@ -1869,17 +1876,29 @@ class CloningService {
 
         for (const targetDir of targetDirs) {
           try {
-            gelSvgFilePath = null;
-            let localGelWritten = false;
-            if (gelSvg) {
-              const svgRes = await write(`${targetDir}/${gelFileName}`, gelSvg);
-              if (svgRes?.canceled || svgRes?.cancelled) return cancelledSave();
-              if (svgRes?.success) {
-                gelSvgFilePath = svgRes.filePath || `${targetDir}/${gelFileName}`;
-                localGelWritten = true;
+            processSvgFilePath = gelSvgFilePath = null;
+            // Keep each figure embedded unless its own companion file was saved.
+            const saveFigure = async (name, svg) => {
+              if (!svg) return {};
+              const filePath = `${targetDir}/${name}`;
+              try {
+                const result = await write(filePath, svg);
+                if (result?.canceled || result?.cancelled) return { cancelled: true };
+                return result?.success ? { path: result.filePath || filePath } : {};
+              } catch {
+                return {};
               }
-            }
-            const mdText = localGelWritten && markdownForFile ? markdownForFile(`./${gelFileName}`) : markdownForFile ? markdownForFile(null) : '';
+            };
+            const processFile = await saveFigure(processFileName, processSvg);
+            if (processFile.cancelled) return cancelledSave();
+            processSvgFilePath = processFile.path || null;
+            const gelFile = await saveFigure(gelFileName, gelSvg);
+            if (gelFile.cancelled) return cancelledSave();
+            gelSvgFilePath = gelFile.path || null;
+            const mdText = markdownForFile?.(
+              gelSvgFilePath ? `./${gelFileName}` : null,
+              processSvgFilePath ? `./${processFileName}` : null
+            );
             if (mdText) {
               const mdRes = await write(`${targetDir}/${reportFileName}`, mdText);
               if (mdRes?.canceled || mdRes?.cancelled) return cancelledSave();
@@ -1903,7 +1922,7 @@ class CloningService {
       }
     }
 
-    if (!reportFilePath) gelSvgFilePath = null;
+    if (!reportFilePath) processSvgFilePath = gelSvgFilePath = null;
     let temporary = false;
     if (!reportFilePath && typeof window.electronAPI.createTempFile === 'function') {
       try {
@@ -1921,7 +1940,7 @@ class CloningService {
       }
     }
 
-    return { reportFilePath, gelSvgFilePath, oligoCsvFilePath, temporary };
+    return { reportFilePath, processSvgFilePath, gelSvgFilePath, oligoCsvFilePath, temporary };
   }
 
   async exportCloningProtocol(params = {}) {
@@ -1991,6 +2010,7 @@ class CloningService {
     const shouldSave = params.saveToFile !== false;
     const shouldOpenInTab = params.openInTab !== false;
     let reportFilePath = null;
+    let processSvgFilePath = null;
     let gelSvgFilePath = null;
     let oligoCsvFilePath = null;
     let openedInTab = false;
@@ -2000,16 +2020,24 @@ class CloningService {
 
     if (shouldSave && typeof window !== 'undefined' && window.electronAPI) {
       const saved = await this._persistCloningReportFiles(record, {
+        processSvg: protocol.processSvg,
         gelSvg: includeGelFigure ? protocol.gelSvg : '',
         csvOligoSheet: protocol.csvOligoSheet,
-        markdownForFile: gelRef =>
-          gelRef
-            ? CloningProtocolGenerator.generate({ ...baseOptions, gelImageRef: gelRef }).markdown
-            : protocol.markdown,
+        markdownForFile: (gelRef, processRef) => {
+          let content = protocol.markdown;
+          if (processRef && protocol.processSvg) {
+            content = content.replace(CloningProtocolGenerator.svgToDataUri(protocol.processSvg), () => processRef);
+          }
+          if (gelRef && protocol.gelSvg) {
+            content = content.replace(CloningProtocolGenerator.svgToDataUri(protocol.gelSvg), () => gelRef);
+          }
+          return content;
+        },
       });
       saveCancelled = Boolean(saved.cancelled);
       temporary = Boolean(saved.temporary);
       reportFilePath = saved.reportFilePath;
+      processSvgFilePath = saved.processSvgFilePath;
       gelSvgFilePath = saved.gelSvgFilePath;
       oligoCsvFilePath = saved.oligoCsvFilePath;
     }
@@ -2041,10 +2069,12 @@ class CloningService {
         report: temporary ? 'temporary' : fileStatus(true, reportFilePath),
         viewer: !shouldOpenInTab ? 'not_requested' : openedInTab ? 'opened' : cancelled ? 'cancelled' : 'not_opened',
         figure: fileStatus(protocol.gelSvg, gelSvgFilePath),
+        processFigure: fileStatus(protocol.processSvg, processSvgFilePath),
         csv: fileStatus(protocol.csvOligoSheet, oligoCsvFilePath),
       },
       reportTitle: protocol.reportTitle,
       reportFilePath,
+      processSvgFilePath,
       gelSvgFilePath,
       oligoCsvFilePath,
       openedInTab,
@@ -2060,6 +2090,7 @@ class CloningService {
         constructName: record.name,
         method: protocol.method,
         ...reportMeta,
+        processSvg: protocol.processSvg,
         gelSvg: protocol.gelSvg,
         markdown: protocol.markdown,
       };

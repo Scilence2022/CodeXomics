@@ -1269,6 +1269,25 @@ class CloningProtocolGenerator {
         ? `${constructName} — PCR Primer & Experimental Design Report`
         : `${constructName} — Experimental Design Report`);
 
+    let processFigure = null;
+    if (construct && !['pcr', 'mutagenesis'].includes(op) && ['linear', 'circular'].includes(topology)) {
+      const Figure = typeof module !== 'undefined' && module.exports
+        ? require('./CloningProcessFigure') : window.CloningProcessFigure;
+      if (Figure && typeof Figure.render === 'function') {
+        processFigure = Figure.render({
+          title: resolvedTitle,
+          method: op,
+          vector: { name: meta.vectorName, lengthBp: effVectorBp },
+          inserts: rawPartsInput.length || effPartCount > 1 ? rawPartsInput : [{ name: meta.insertName, lengthBp: effInsertBp }],
+          partCount: effPartCount,
+          vectorPreparation: effVectorPrep,
+          length: constructLength,
+          topology,
+          evidence: reportEvidence,
+          checks: Array.isArray(verificationReport?.checks) ? verificationReport.checks : [],
+        });
+      }
+    }
     const markdown = this.formatMarkdown({
       reportTitle: resolvedTitle,
       construct,
@@ -1287,6 +1306,7 @@ class CloningProtocolGenerator {
       primers,
       oligoOrderSheet,
       warnings,
+      processFigure,
       gelImageSrc,
       gelLanes: computedGelLanes,
       gelPercentage,
@@ -1315,6 +1335,7 @@ class CloningProtocolGenerator {
       warnings,
       gelPercentage,
       gelLanes: computedGelLanes,
+      processSvg: processFigure?.svg || null,
       gelSvg,
       markdown,
       csvOligoSheet,
@@ -1353,6 +1374,7 @@ class CloningProtocolGenerator {
     primers,
     oligoOrderSheet,
     warnings,
+    processFigure,
     gelImageSrc,
     gelLanes,
     gelPercentage,
@@ -1377,6 +1399,10 @@ class CloningProtocolGenerator {
       (reportEvidence?.hasWarnings ? ' · Warnings recorded' : '') +
       '. No independent review or observed outcome is established by this report.');
     lines.push('');
+    if (processFigure) {
+      lines.push(`![${processFigure.caption}](${this.svgToDataUri(processFigure.svg)})`);
+      lines.push('');
+    }
     // 1. Executive Summary
     const isPcr = String(method || '').toLowerCase() === 'pcr';
     lines.push('## 1. Executive Summary & Provenance');
