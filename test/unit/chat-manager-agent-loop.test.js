@@ -648,3 +648,46 @@ describe('workspace evidence recovery', () => {
     expect(answer).toContain(retry ? 'No further tools ran' : 'Three reviews complete.');
   });
 });
+
+it('copies the outbound request and complete results without extending runtime receipt data', async () => {
+  const ChatDebugReport = require('../../src/renderer/modules/chat/services/ChatDebugReport');
+  const LLMConfigManager = require('../../src/renderer/modules/LLMConfigManager');
+  const provider = Object.create(LLMConfigManager.prototype);
+  provider.fetchWithGuards = async () => ({});
+  provider.checkChatRecipient = () => {};
+  const harness = createAgentLoopHarness({
+    config: { 'llm.enableEarlyCompletion': false },
+    responses: [
+      openAiToolCall('get_current_state'),
+      async ({ conversationHistory, options }) => {
+        await provider.requestHistoryPayload(
+          '',
+          { Authorization: 'transport-secret' },
+          'test',
+          'test',
+          { messages: [...conversationHistory, { role: 'user', content: 'outbound-only' }] },
+          options,
+          false
+        );
+        return 'Done.';
+      },
+    ],
+    tools: { get_current_state: () => ({ success: true, nested: { fourth: 'tool-only-detail' } }) },
+  });
+  const chat = harness.chatManager;
+  chat.startConversation('chatbox');
+  try {
+    await harness.sendRaw('Read the current state.');
+  } finally {
+    chat.endConversation();
+  }
+  const container = document.createElement('div');
+  container.innerHTML =
+    '<div class="message user-message"><div class="message-content">' +
+    '<div class="message-text" data-selectable-text>Read the current state.</div></div></div>';
+  const copied = ChatDebugReport.build(chat, container, { contextOnly: true });
+  expect(copied).toContain('outbound-only');
+  expect(copied.split('Structured tool results')[1]).toContain('tool-only-detail');
+  expect(copied).not.toContain('transport-secret');
+  expect(JSON.stringify(chat.getRuntimeReceipt())).not.toMatch(/outbound-only|tool-only-detail|transport-secret/);
+});

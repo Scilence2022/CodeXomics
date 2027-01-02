@@ -2163,6 +2163,7 @@ class ChatManager {
             activeWindowId:
               this.activeTurnTarget?.activeWindowId || this.workspaceActiveWindowId || this.app?.windowId || null,
             workspaceScope: this.activeTurnTarget?.scope || this.workspaceScope,
+            workspaceFocus: this.activeTurnTarget?.workspaceFocus,
             workspaceWindows: this.activeTurnTarget?.windows || this.workspaceWindows,
           }
         : {}),
@@ -2302,6 +2303,7 @@ class ChatManager {
     }
     const allTabs = this.hasFullChatAccess?.();
     if (this.isWorkspaceChatMode()) {
+      const configuredMode = this.workspaceScope?.mode || 'active';
       const { mode, windowIds, bindings } = origin
         ? { mode: 'selected', windowIds: [origin.windowId] }
         : allTabs ? { mode: 'all', windowIds: [] } : batchScope || this.getWorkspaceScope();
@@ -2323,6 +2325,7 @@ class ChatManager {
         mode,
         scope: { mode, windowIds: state.targetIds },
         activeWindowId: state.activeWindowId,
+        workspaceFocus: this.getTranscriptService().workspaceFocus(state, mode, configuredMode),
         previewDocumentId: state.previewDocumentId,
         windows: state.windows,
         turnId: state.turnId,
@@ -2436,6 +2439,10 @@ class ChatManager {
     }
 
     // Do not use a document id or a merely open tab as a data target.
+    // Mixed scope permits explicit genome calls, but a visible document
+    // supplies no primary genome. Leave its data context unqueried.
+    if (target.targetIds?.includes(target.activeWindowId) &&
+        target.windows?.some(tab => tab.windowId === target.activeWindowId && tab.documentKind)) return null;
     let primaryWindowId = target.activeWindowId;
     if (!allowed.includes(primaryWindowId)) primaryWindowId = allowed[0];
     const ipc =
@@ -4554,7 +4561,7 @@ class ChatManager {
                                     Skills Manager
                                 </button>
                                 <button type="button" class="dropdown-item" id="copyChatContextBtn" data-i18n="chat.copyContext"
-                                        title="Copy the conversation, including collapsed activity, tool parameters, results and workflow progress" data-i18n-title="chat.copyContextHelp">
+                                        title="Copy conversation, activity, progress and recent diagnostics including model input and tool results. Review private data before sharing." data-i18n-title="chat.copyContextHelp">
                                     <i class="fas fa-copy" aria-hidden="true"></i>
                                     Copy Context
                                 </button>
@@ -7581,6 +7588,7 @@ class ChatManager {
       selectedMcpToolCount: promptData?.mcpToolsIncluded || 0,
       selectedTools,
       selectedToolsByCategory,
+      selectionReasons: promptData?.selectionReasons,
       promptLength: prompt.length,
       promptTokenEstimate,
       baselineMode,

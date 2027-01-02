@@ -394,6 +394,14 @@ class ToolExecutionService {
       if (!targets.size) return 'WINDOW_TARGET_UNAVAILABLE';
       const missingOrBlank = id === undefined || id === null || (typeof id === 'string' && !id.trim());
       if (missingOrBlank) {
+        // A read of the visible plot must not fall through to the first
+        // background genome. An explicit target still uses the usual checks.
+        const focus = chat.activeTurnTarget?.workspaceFocus;
+        if (focus?.kind === 'circular' && focus.inScope &&
+            ['get_circular_genome_settings', 'set_circular_genome_settings', 'toggle_circular_genome_plotter'].includes(tool)) {
+          if (!targets.has(focus.ownerWindowId)) return 'WINDOW_TARGET_UNAVAILABLE';
+          if (targets.size > 1) return 'WINDOW_TARGET_REQUIRED';
+        }
         if (targets.size > 1 && effects.requiresWindowTarget(tool, parameters)) return 'WINDOW_TARGET_REQUIRED';
         return id === undefined ? null : 'WINDOW_TARGET_UNAVAILABLE';
       }

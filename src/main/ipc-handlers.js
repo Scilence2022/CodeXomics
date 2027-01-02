@@ -513,7 +513,7 @@ function getBamReaderState(reader) {
  * @param {Function} deps.createResourceManagerWindow - Create resource manager window
  * @param {Function} deps.createDebugWindow - Create debug window
  * @param {Function} deps.accessCircosSettings - Read or change the source window’s plot settings
- * @param {Function} deps.setCircosWindowVisibility - Set the source genome window's Circos plotter state
+ * @param {Function} deps.setCircosWindowVisibility - Set the source genome window's Circular Genome Plotter state
  * @param {Function} deps.createBlastDownloaderWindow - Create BLAST+ downloader window
  * @param {Function} deps.createBlastConfigWindow - Create BLAST config window
  * @param {Function} deps.createProGenFixerWindow - Create ProGenFixer window
@@ -521,7 +521,7 @@ function getBamReaderState(reader) {
  * @param {Function} deps.createChopchopWindow - Create CHOPCHOP window
  * @param {Function} deps.createCustomExternalToolWindow - Create custom external tool window
  * @param {Function} deps.createMenu - Menu creation function
- * @param {Function} deps.createCircosPlotterMenu - Circos plotter menu creation function
+ * @param {Function} deps.createCircosPlotterMenu - Circular Genome Plotter menu creation function
  * @param {Function} deps.updateMCPServerMenu - Update MCP server menu
  * @param {Function} deps.loadMCPServerSettings - Load MCP server settings
  * @param {Function} deps.saveMCPServerSettings - Save MCP server settings

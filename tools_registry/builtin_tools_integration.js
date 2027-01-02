@@ -3013,7 +3013,7 @@ class BuiltInToolsIntegration {
     }
 
     const circosTarget =
-      /\b(?:circos|circular\s+genome\s+plot(?:s|ters?)?|genome\s+circles?)\b|环形基因组(?:图|绘图)|基因组环图|环图|圈图/i;
+      /\b(?:circos|circular\s+(?:(?:genome\s+)?plot(?:s|ters?)?|settings)|genome\s+circles?)\b|环形基因组(?:图|绘图)|基因组环图|环图|圈图/i;
     if (
       circosTarget.test(query) ||
       /绘图参数|染色体间距|半径|连线不透明度|图例|显示刻度|隐藏刻度|\b(?:plot radius|chromosome gap|legend (?:opacity|position)|inner radius ratio|gene track height)\b/i.test(

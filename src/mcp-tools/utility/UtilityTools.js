@@ -9,7 +9,7 @@ const analysisWindowDescriptions = {
   toggle_dna_marker_browser: 'Open, close, or toggle the DNA Marker / Ladder Browser.',
   toggle_restriction_enzyme_browser: 'Open, close, or toggle the Restriction Enzyme Browser.',
   toggle_circular_genome_plotter:
-    'Open, close, or toggle the Circular Genome Plotter (Circos-style ring plot) for the target genome window.',
+    'Open, close, or toggle the Circular Genome Plotter for the target genome window.',
 };
 
 // Reuse the shipped YAML snapshot so nested plot settings match ChatBox and CLI.

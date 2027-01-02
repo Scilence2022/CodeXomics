@@ -14,6 +14,11 @@ CodeXomics offers scoped confirmation preferences for local ChatBox turns:
   requests do not inherit this override. Previously saved **No confirmation prompts**
   preferences retain their original behavior until you explicitly select Full Access.
 
+When Full Access is active the scope bar also shows **Full Access · All Open**.
+“This tab” refers to the visible tab when the request began. For example, on the
+Circular Genome Plotter, ChatBox prioritizes plot controls when its associated
+genome is in scope. A document association alone grants no access to genome data.
+
 ## Interpreting the four independent observations
 
 | Display | Meaning |
@@ -44,9 +49,16 @@ Choose **… → Copy Context** to copy the current conversation in display orde
 including Agent Activity, tool parameters, results, errors and Progress.
 You can leave rounds and details collapsed. The copy includes any model reasoning
 shown in Agent Activity and all retained workflow records for the latest request,
-even when the panel shows only the last eight. Attachments, other sessions and
-unrendered model data are excluded. Common credential and local path patterns
-are masked. Review the text for sensitive data before sharing.
+even when the panel shows only the last eight.
+
+For the latest local ChatBox turn, the copy also includes the visible tab at
+request start, its in-scope genome association, selected and effective scopes,
+initial tool selection reasons, the latest model request text and calls, and
+structured tool results. These diagnostics are kept in memory until the next
+turn or conversation reset. Oversized diagnostics are marked as omitted.
+Attachment bodies and hidden provider reasoning are excluded. Common credentials
+and local paths are masked. **Review before sharing.** Model input and results
+can contain private project text, document excerpts and research data.
 
 A configuration save, a confirmation observation, a tool-reported outcome and a
 scientific conclusion have different meanings. Do not interpret one as proof of

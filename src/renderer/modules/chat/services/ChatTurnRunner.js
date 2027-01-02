@@ -14,6 +14,7 @@ class ChatTurnRunner {
       context,
       memoryContext,
       observeProvider,
+      diagnostics,
       currentRound,
     }
   ) {
@@ -84,6 +85,7 @@ class ChatTurnRunner {
         signal: requestAbortController.signal,
         contextTokenBudget,
         resolveContextBudget: selection => chat.getConversationTokenBudget(selection),
+        recordChatInput: diagnostics ? payload => diagnostics.input(currentRound, payload) : undefined,
         onProviderRequest: observeProvider
           ? request => observeProvider({ round: currentRound, ...request })
           : undefined,
@@ -130,9 +132,10 @@ class ChatTurnRunner {
       chatToolStatus,
       ChatRequestLanguage,
     },
-    { ToolCallReview, TurnRecovery, DesignTaskEvidence }
+    { ToolCallReview, TurnRecovery, DesignTaskEvidence, ChatDebugReport }
   ) {
     const { functionCallRounds: maxRounds, enableEarlyCompletion } = executionSettings;
+    const diagnostics = ChatDebugReport?.beginDiagnostics(chat, receiptTurnId);
     let currentRound = 0;
     let finalResponse = null;
     let taskCompleted = false;
@@ -195,6 +198,7 @@ class ChatTurnRunner {
           context,
           memoryContext,
           observeProvider,
+          diagnostics,
           currentRound,
         });
       const review = ToolCallReview;
@@ -899,6 +903,11 @@ class ChatTurnRunner {
 
           chat.throwIfConversationAborted(requestAbortController);
           console.log('Tool execution completed. Results:', toolResults);
+          try {
+            diagnostics?.results(currentRound, toolResults);
+          } catch {
+            // A diagnostic failure must never interrupt a completed tool round.
+          }
           chat.addToolResultsToReferenceContext(toolReferenceResults, toolResults);
           if (options.protocolSources) chat.protocolReferences?.collect(options.protocolSources, toolResults);
           toolExecutionState.consecutiveSuppressedRounds = 0;

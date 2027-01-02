@@ -1838,7 +1838,7 @@ class CircosPlotter {
   }
 
   async download(blob, extension, suffix = '') {
-    const base = String(this.data?.title || 'circos-plot')
+    const base = String(this.data?.title || 'circular-plot')
       .replace(/[^\p{L}\p{N}_.-]+/gu, '-')
       .slice(0, 100);
     const fileName = `${base}${suffix}.${extension}`;
@@ -2058,6 +2058,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('statusText').textContent = error.message;
     const loading = document.getElementById('loadingIndicator');
     if (loading) loading.textContent = 'Could not initialize the Circular Genome Plotter.';
-    console.error('Circos initialization failed:', error);
+    console.error('Circular Genome Plotter initialization failed:', error);
   }
 });
