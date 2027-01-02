@@ -464,6 +464,7 @@ describe('current ChatBox debug copy', () => {
     ]) {
       expect(result).not.toContain(marker);
     }
+    expect(result).toContain('https://example.test?token=[redacted]');
     expect(result).toContain('Review before sharing');
     expect(result).toContain('may still be confidential');
   });
@@ -492,4 +493,33 @@ describe('current ChatBox debug copy', () => {
     expect(c.getRuntimeReceipt).not.toHaveBeenCalled();
     expect(c.showNotification).not.toHaveBeenCalled();
   });
+});
+
+it('masks unquoted paths with spaces without swallowing the next sentence or line', () => {
+  const text = [
+    'Found at /Users/example/My Projects/private folder/secret.txt. Next sentence.',
+    '文件在 C:\\Users\\example\\My Projects\\secret.txt。下一句。',
+    'Path: /home/user/My Projects/secret.txt',
+    'Status: failed',
+  ].join('\n');
+  expect(ChatDebugReport.redact(text)).toBe([
+    'Found at [redacted local path]. Next sentence.',
+    '文件在 [redacted local path]。下一句。',
+    'Path: [redacted local path]',
+    'Status: failed',
+  ].join('\n'));
+});
+
+it('retains fixed incomplete categories without including the error payload', () => {
+  const c = chat();
+  c.getRuntimeReceipt.mockReturnValue({
+    ...c.getRuntimeReceipt(),
+    records: ['delivery_incomplete', 'verification_incomplete'].map(errorCategory => ({
+      name: 'neutral_tool', status: 'failed', errorCategory, error: 'private-marker',
+    })),
+  });
+  const result = ChatDebugReport.build(c, render(bubble('user', 'Status')));
+  expect(result).toContain('error category delivery_incomplete');
+  expect(result).toContain('error category verification_incomplete');
+  expect(result).not.toContain('private-marker');
 });

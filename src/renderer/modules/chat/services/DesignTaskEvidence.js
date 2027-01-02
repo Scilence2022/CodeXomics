@@ -151,11 +151,31 @@ class DesignTaskEvidence {
     });
   }
 
-  static notice(state, pending) {
+  static notice(state, pending, results = []) {
     const zh = /\p{Script=Han}/u.test(state.originalMessage);
     const missing = pending.map(step => step.clause || step.capability);
-    if (!missing.length) missing.push(zh ? '工作流报告部分交付未完成' : 'incomplete workflow delivery');
-    const confirmed = state.designRequirements.filter(r => !pending.some(p => p.capability === r.capability));
+    // A partial result can include additional deliveries outside the request checklist.
+    // Only render fixed labels from this round, never the tool's free-form error.
+    const labels = new Map([
+      ['construct_tab', this.labels.tab],
+      ['report', this.labels.report],
+      ['saved_primers', ['引物保存记录', 'saved primer records']],
+      ['gel', ['凝胶模拟记录', 'gel simulation record']],
+      ['project_record', ['项目记录', 'project record']],
+    ]);
+    for (const result of results) {
+      if (result.tool !== 'run_experiment_design_workflow' || result.errorCode !== 'DELIVERY_INCOMPLETE') continue;
+      const data = result.result?.result ?? result.result;
+      if (data?.executionStatus !== 'partial' || !Array.isArray(data.missingDeliveries)) continue;
+      for (const key of data.missingDeliveries) {
+        const label = labels.get(key)?.[zh ? 0 : 1];
+        if (label && !missing.includes(label)) missing.push(label);
+      }
+    }
+    if (!missing.length) missing.push(zh ? '工作流交付凭据' : 'workflow delivery evidence');
+    const confirmed = state.designRequirements.filter(
+      r => !missing.includes(r.clause) && !pending.some(p => p.capability === r.capability)
+    );
     const join = zh ? '、' : ', ';
     return [
       zh ? '任务未完成。' : 'Task incomplete.',

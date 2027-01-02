@@ -147,10 +147,14 @@ class ChatTurnRunner {
     let consecutiveEmptyResponseRounds = 0;
 
     const requirements = toolExecutionState.designRequirements || [];
-    const incomplete = () => {
+    const incomplete = (results = []) => {
       toolExecutionState.terminationReason = 'incomplete design evidence';
       return {
-        finalResponse: DesignTaskEvidence.notice(toolExecutionState, chat.getOutstandingRequestSteps(toolExecutionState)),
+        finalResponse: DesignTaskEvidence.notice(
+          toolExecutionState,
+          chat.getOutstandingRequestSteps(toolExecutionState),
+          results
+        ),
         toolExecutionState,
       };
     };
@@ -984,7 +988,7 @@ class ChatTurnRunner {
             return ['VERIFICATION_INCOMPLETE', 'DELIVERY_INCOMPLETE'].includes(result.errorCode) ||
               (['run_experiment_design_workflow', 'design_and_verify_cloning'].includes(result.tool) &&
                 (data?.status === 'incomplete' || data?.verification?.passed === false));
-          })) return incomplete();
+          })) return incomplete(toolResults);
 
           if (successfulResults.length > 0) {
             if (!failedResults.length) toolExecutionState.consecutiveFailureRounds = 0;
