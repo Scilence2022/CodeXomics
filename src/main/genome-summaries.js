@@ -119,7 +119,10 @@ function querySummary(summary, toolName, parameters = {}) {
     parameters.expected_genome &&
     String(parameters.expected_genome).trim().toLowerCase() !== genomeName.toLowerCase()
   ) {
-    throw new Error('Genome mismatch for saved summary.');
+    throw Object.assign(new Error('Genome mismatch for saved summary.'), {
+      errorCode: 'GENOME_MISMATCH',
+      sideEffectsOccurred: false,
+    });
   }
   if (parameters.targetViewId !== undefined) throw new Error('A saved summary has no live view.');
   const provenance = { savedSummary: true, capturedAt, genomeName };

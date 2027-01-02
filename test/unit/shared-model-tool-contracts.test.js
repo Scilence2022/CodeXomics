@@ -112,6 +112,29 @@ describe('execution across tool entry points', () => {
     ).toMatchObject({ success: false, error: expect.stringContaining('read-only') });
   });
 
+  it('recognizes label-only gene and CDS records without turning other labels into gene identifiers', async () => {
+    const feature = (type, qualifiers, start) => ({ type, qualifiers, start, end: start + 1 });
+    const records = [
+      feature('misc_feature', { label: 'Demo' }, 1),
+      feature('gene', { label: ['Demo'] }, 5),
+      feature('CDS', { label: 'Another' }, 10),
+    ];
+    vi.stubGlobal('genomeBrowser', { currentAnnotations: { demo: records } });
+    const find = (name, options) => chat.findGeneByName({ name, ...options });
+    expect(await find('demo')).toMatchObject({
+      found: true,
+      matchedField: 'label',
+      genes: [{ name: 'Demo', start: 5 }],
+    });
+    expect(await find('Another', { exact_match: true })).toMatchObject({ found: true, matchedField: 'label' });
+    expect(await find('demo', { case_sensitive: true })).toMatchObject({ found: false });
+    expect(await find('Dem', { exact_match: true })).toMatchObject({ found: false });
+    records.push(feature('gene', { gene: 'Demo' }, 20));
+    expect(await find('Demo')).toMatchObject({ matchedField: 'gene', genes: [{ start: 20 }] });
+    records.splice(1);
+    expect(await find('Demo')).toMatchObject({ found: false });
+  });
+
   it('passes search options into the actual feature search and bounds the sorted matches', async () => {
     document.body.innerHTML = '<select id="chromosomeSelect"><option selected>demo</option></select>';
     const features = [

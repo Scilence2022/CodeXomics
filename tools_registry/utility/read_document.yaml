@@ -1,7 +1,7 @@
 # read_document.yaml
 name: 'read_document'
 version: '1.0.0'
-description: 'Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.'
+description: 'Extract and read text from an open workspace document tab (including PDFs opened in the citation/reader viewer, web pages, and Markdown experimental design reports) or from a local document file (.pdf, .docx, .xlsx, .pptx, .md, .txt, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank). Supports reading specific PDF pages or PPTX slides, selecting Excel sheets, searching for keywords, and paginating large documents.'
 category: 'utility'
 surfaces: ['chatbox']
 keywords:
@@ -21,6 +21,10 @@ keywords:
     'slides',
     'text',
     'markdown',
+    'genbank',
+    'gbk',
+    'gbff',
+    '读取注释文件',
     'report',
     'csv',
     'tsv',
@@ -54,7 +58,7 @@ parameters:
       required: false
     filePath:
       type: 'string'
-      description: 'Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf).'
+      description: 'Absolute path to a local document file (.pdf, .docx, .xlsx, .pptx, .txt, .md, .csv, .tsv, .html, .xml, .json, .yaml, .rtf, GenBank .gb/.gbk/.gbff/.genbank).'
       required: false
     startPage:
       type: 'integer'

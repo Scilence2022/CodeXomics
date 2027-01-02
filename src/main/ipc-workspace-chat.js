@@ -361,7 +361,11 @@ function registerWorkspaceChatIpcHandlers({
           : 'No active document tab found and no filePath was provided.',
       };
     } catch (error) {
-      return { success: false, error: error?.message || String(error) };
+      return {
+        success: false,
+        error: error?.message || String(error),
+        ...(error?.errorCode === 'UNSUPPORTED_DOCUMENT_FORMAT' && { errorCode: error.errorCode }),
+      };
     }
   });
 

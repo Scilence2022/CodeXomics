@@ -153,6 +153,25 @@ describe('HeadlessGenomeService', () => {
     await expect(byteLimited.loadFromFile(f2)).rejects.toThrow(/memory budget exceeded/i);
   });
 
+  it('retains GenBank label provenance in background lookup and broad search', async () => {
+    const dir = await makeTempDir();
+    const file = path.join(dir, 'labels.gbk');
+    await fs.writeFile(
+      file,
+      SAMPLE_GENBANK.replace('/gene="recA"', '/label="Demo"').replace(
+        '/organism=',
+        '/label="Other"\n                     /organism='
+      )
+    );
+    const service = new HeadlessGenomeService();
+    const ds = await service.loadFromFile(file);
+    const find = name => service.query(ds.windowId, 'find_gene_by_name', { name, exact_match: true }).result;
+    expect(find('demo')).toMatchObject({ found: true, matchedField: 'label', genes: [{ name: 'Demo', start: 28 }] });
+    expect(find('Other').found).toBe(false);
+    const result = service.query(ds.windowId, 'search_features', { query: 'demo' }).result;
+    expect(result.results[0].annotation.qualifiers.label).toBe('Demo');
+  });
+
   it('executes sequence, GC, feature, gene, nearby, and motif queries and blocks mutating/view tools', async () => {
     const dir = await makeTempDir();
     const gbPath = path.join(dir, 'test_org.gbk');

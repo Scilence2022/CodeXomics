@@ -31,6 +31,10 @@ const SUPPORTED_EXTENSIONS = Object.freeze({
   '.xlsx': 'xlsx',
   '.pptx': 'pptx',
   '.txt': 'text',
+  '.gb': 'genbank',
+  '.gbk': 'genbank',
+  '.gbff': 'genbank',
+  '.genbank': 'genbank',
   '.md': 'markdown',
   '.markdown': 'markdown',
   '.csv': 'csv',
@@ -145,6 +149,9 @@ function detectFormat({ filePath = '', url = '', contentType = '', buffer = null
     .split(';')[0]
     .trim()
     .toLowerCase();
+  if (mime === 'text/plain' && SUPPORTED_EXTENSIONS[path.extname(String(filePath)).toLowerCase()] === 'genbank') {
+    return 'genbank';
+  }
   if (mime && MIME_TO_FORMAT[mime]) {
     return MIME_TO_FORMAT[mime];
   }
@@ -588,8 +595,11 @@ async function extractDocumentFromBuffer(buffer, meta = {}) {
 
   const format = detectFormat({ ...meta, buffer: buf });
   if (!format) {
-    throw new Error(
-      'Unsupported document format. Supported formats: PDF (.pdf), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), Markdown (.md), Text (.txt), CSV/TSV, HTML, XML, JSON, YAML, RTF.'
+    throw Object.assign(
+      new Error(
+        'Unsupported document format. Supported formats: PDF, DOCX, XLSX, PPTX, Markdown, text, CSV/TSV, HTML, XML, JSON, YAML, RTF, GenBank (.gb, .gbk, .gbff, .genbank).'
+      ),
+      { errorCode: 'UNSUPPORTED_DOCUMENT_FORMAT' }
     );
   }
   if (format.startsWith('unsupported:')) {
@@ -606,7 +616,9 @@ async function extractDocumentFromBuffer(buffer, meta = {}) {
 
   const rawText = buf.toString('utf8');
   let fullText;
-  if (format === 'html') fullText = extractHtmlText(rawText);
+  // Preserve fixed columns, line endings and offsets for flat-file excerpts.
+  if (format === 'genbank') fullText = rawText;
+  else if (format === 'html') fullText = extractHtmlText(rawText);
   else if (format === 'rtf') fullText = extractRtfText(rawText);
   else fullText = normalizeWhitespace(rawText);
 

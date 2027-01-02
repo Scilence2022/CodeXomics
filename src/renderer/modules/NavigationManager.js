@@ -1332,8 +1332,17 @@ class NavigationManager {
       return failSearch('CHROMOSOME_REQUIRED', 'Please select a chromosome first');
     }
 
-    // Get search settings
-    const searchSettings = { ...this.getCurrentSearchSettings(), ...options };
+    // Tool queries describe annotation search independently of toolbar preferences.
+    const searchSettings = options.toolSearch
+      ? {
+          ...this.getDefaultSearchSettings(),
+          ...options,
+          searchSequence: false,
+          searchProtein: false,
+          saveHistory: false,
+          highlightMatches: false,
+        }
+      : { ...this.getCurrentSearchSettings(), ...options };
 
     // Clear previous search results before starting new search
     this.clearSearchResults();
@@ -1348,7 +1357,6 @@ class NavigationManager {
 
     // Prepare search query based on case sensitivity
     const searchTerm = caseSensitive ? searchQuery : searchQuery.toUpperCase();
-    const sequenceToSearch = caseSensitive ? sequence : sequence.toUpperCase();
 
     const results = [];
     const startTime = Date.now();
@@ -1388,12 +1396,9 @@ class NavigationManager {
         // text only. A type filter or match must not inspect malformed data.
         if (options.featureType && typeof annotation.type !== 'string') return invalidAnnotation();
         if (options.featureType && annotation.type.toLowerCase() !== options.featureType.toLowerCase()) continue;
-        if (annotation.qualifiers != null) {
-          if (
-            typeof annotation.type !== 'string' ||
-            typeof annotation.qualifiers !== 'object' ||
-            Array.isArray(annotation.qualifiers)
-          ) {
+        if (annotation.qualifiers != null || options.toolSearch) {
+          const qualifiers = annotation.qualifiers ?? {};
+          if (typeof annotation.type !== 'string' || typeof qualifiers !== 'object' || Array.isArray(qualifiers)) {
             return invalidAnnotation();
           }
           checkedCount++;
@@ -1402,18 +1407,19 @@ class NavigationManager {
           const qualifierText = key => {
             // The existing helper treats a falsy scalar as missing. Distinguish
             // real absent/empty text from present false/zero numeric values.
-            const raw = annotation.qualifiers[key];
+            const raw = qualifiers[key];
             const first = Array.isArray(raw) ? raw[0] : raw;
             // FileManager represents a bare GenBank /note as true. It has no text to match.
             if (key === 'note' && first === true) return '';
             if (first != null && typeof first !== 'string') return first;
-            return this.genomeBrowser.getQualifierValue(annotation.qualifiers, key) ?? '';
+            return this.genomeBrowser.getQualifierValue(qualifiers, key) ?? '';
           };
           const geneName = qualifierText('gene');
           const locusTag = qualifierText('locus_tag');
           const product = qualifierText('product');
           const note = qualifierText('note');
-          if ([geneName, locusTag, product, note].some(value => typeof value !== 'string')) {
+          const label = options.toolSearch ? qualifierText('label') : '';
+          if ([geneName, locusTag, product, note, label].some(value => typeof value !== 'string')) {
             // Discard the whole partial search instead of silently omitting
             // malformed records and representing the remainder as complete.
             return invalidAnnotation();
@@ -1421,7 +1427,7 @@ class NavigationManager {
 
           if (
             options.exactMatch &&
-            ![geneName, locusTag, product, note, annotation.type].some(
+            ![geneName, locusTag, product, note, label, annotation.type].some(
               value => value && (caseSensitive ? value : value.toUpperCase()) === searchTerm
             )
           ) {
@@ -1431,7 +1437,8 @@ class NavigationManager {
           const fields = [];
           if (explicit || searchSettings.searchGeneNames) fields.push(geneName, locusTag);
           if (explicit || searchSettings.searchFeatures) fields.push(product, note);
-          if (explicit) fields.push(annotation.type);
+          if (explicit || options.toolSearch) fields.push(annotation.type);
+          if (options.toolSearch) fields.push(label);
           const normalized = fields.map(value => (caseSensitive ? value : value.toUpperCase()));
           const matchedTerms = searchTerms.filter(term =>
             normalized.some(value =>
@@ -1448,6 +1455,7 @@ class NavigationManager {
               strand: annotation.strand,
               qualifiers: {
                 gene: geneName,
+                ...(label && { label }),
                 locus_tag: locusTag,
                 product: product,
                 // NOTE: Intentionally excluding 'note' field to prevent token overflow
@@ -1459,7 +1467,7 @@ class NavigationManager {
               type: 'gene',
               position: annotation.start,
               end: annotation.end,
-              name: geneName || locusTag || annotation.type,
+              name: geneName || locusTag || label || annotation.type,
               details: `${annotation.type}: ${product || 'No description'}`,
               annotation: streamlinedAnnotation, // Use streamlined version instead of full annotation
               matchedTerms: matchedTerms,
@@ -1477,6 +1485,7 @@ class NavigationManager {
 
     // 2. Search for exact sequence matches
     if (!options.featureType && searchSettings.searchSequence && searchTerm.match(/^[ATGCN]+$/i)) {
+      const sequenceToSearch = caseSensitive ? sequence : sequence.toUpperCase();
       // Only search if it looks like a DNA sequence
       // Check minimum length requirement
       if (searchTerm.length >= searchSettings.minLength) {
@@ -1561,7 +1570,7 @@ class NavigationManager {
 
     if (results.length > 0) {
       // Navigate to first result automatically
-      this.navigateToSearchResult(0);
+      if (!options.toolSearch) this.navigateToSearchResult(0);
 
       // Highlight all search matches in the current view if enabled
       if (searchSettings.highlightMatches) {

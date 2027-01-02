@@ -917,6 +917,7 @@ describe('Closed-Loop Autonomous Cloning Design -> Simulation -> Verification ->
       });
       expect(multiRes.success).toBe(true);
       expect(multiRes.plasmidViewOpened).toBe(true);
+      expect(multiRes.genomeName).toBe('pBR322-lysC.gbk');
       expect(multiRes.filePath).toBe('/proj/plasmids/pBR322-lysC.gbk');
       expect(writtenFiles[0].filePath).toBe('/proj/plasmids/pBR322-lysC.gbk');
       expect(createdTabs.map(t => t.filePath)).toEqual([

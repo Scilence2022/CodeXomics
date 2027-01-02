@@ -185,6 +185,60 @@ describe('Workspace AI catalog diagnostics', () => {
     return { chat, adapter };
   }
 
+  it('limits an empty context observation to the tab that actually answered', async () => {
+    const { chat } = catalogChat();
+    chat.getToolAvailabilityContext = () => ({
+      scopeStatus: 'workspace_scope',
+      genomeContextStatus: 'verified_empty',
+      genomeContextTargetWindowId: 'data-1',
+    });
+    const result = await ToolCatalogView.listAvailableTools(chat, { tool_name: 'allowed_marker' });
+    expect(result.genome_context_window_id).toBe('data-1');
+    expect(result.message).toContain('verified_empty (windowId data-1 only)');
+    const service = new LLMContextService({}, {});
+    expect(service.renderAvailableToolsVisualization(result)).toContain('verified_empty (windowId data-1 only)');
+    const adapter = new Adapter({ tools: [], categories: { categories: {} } }, {});
+    expect(adapter.buildPrompt([], { genomeBrowser: chat.getToolAvailabilityContext() })).toContain(
+      'verified_empty (windowId data-1 only)'
+    );
+  });
+
+  it('distinguishes executed lookups from matches in the activity log and completion fallback', () => {
+    const service = new LLMContextService(
+      {},
+      {
+        addToEvolutionData: vi.fn(),
+        showToolCalls: true,
+        conversationState: {},
+        updateThinkingMessage: vi.fn(),
+        escapeHtml: ChatManager.prototype.escapeHtml,
+      }
+    );
+    const tool = 'find_gene_by_name';
+    const hit = { found: true, matchedField: 'label', genes: [{ name: 'Demo', start: 2, end: 8, chromosome: 'item' }] };
+    const wrap = result => ({ executedVia: 'ChatManager', result });
+    const completion = result => service.generateSingleToolResponse({ tool_name: tool }, { result });
+    for (const result of [hit, wrap(hit)]) {
+      expect(completion(result)).toContain('Matched by label · Demo · item 2–8');
+    }
+    expect(completion(wrap({ found: false, genes: [] }))).toContain('no match');
+    expect(completion({})).not.toContain('no match');
+    expect(completion([{ name: 'Legacy' }])).toContain('Legacy');
+    service.addToolResultMessage([
+      { tool, success: true, result: wrap({ found: false }) },
+      { tool, success: true, result: wrap(hit) },
+      { tool: 'search_features', success: true, result: { count: 0 } },
+      { tool: 'search_features', success: true, result: wrap({ count: 5 }) },
+      { tool, success: false, error: 'Genome mismatch: <sample>' },
+    ]);
+    const text = service.chatManager.updateThinkingMessage.mock.calls.flat().join(' ');
+    expect(text).toContain('Lookup completed · No match');
+    expect(text).toContain('Matched by label');
+    expect(text).toContain('Search completed · No matches');
+    expect(text).toContain('Search completed · 5 returned');
+    expect(text).toContain('&lt;sample&gt;');
+  });
+
   it('keeps blocked metadata separate and filters before applying the eligible result budget', async () => {
     const { chat, adapter } = catalogChat();
     const result = await ToolCatalogView.listAvailableTools(chat, {

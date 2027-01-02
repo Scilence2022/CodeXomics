@@ -904,9 +904,10 @@ class ChatTurnRunner {
             // Show details for each tool
             toolResults.forEach(result => {
               if (result.success) {
-                chat.updateThinkingMessage(`&nbsp;&nbsp;✅ ${result.tool}: Success`);
+                const status = chat.services?.context?.toolSuccessLabel?.(result.tool, result.result) || 'Success';
+                chat.updateThinkingMessage(`&nbsp;&nbsp;✅ ${result.tool}: ${status}`);
               } else {
-                chat.updateThinkingMessage(`&nbsp;&nbsp;❌ ${result.tool}: Failed - ${result.error}`);
+                chat.updateThinkingMessage(`&nbsp;&nbsp;❌ ${result.tool}: Failed - ${chat.escapeHtml(result.error)}`);
               }
             });
           }

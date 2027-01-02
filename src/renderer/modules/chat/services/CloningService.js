@@ -2061,6 +2061,7 @@ class CloningService {
               recordKey: record.name,
               filePath: constructFilePath,
               windowId: constructTab.windowId,
+              genomeName: constructTab.genomeName || null,
               topology: record.topology,
               length: record.length,
               savedPrimerCount,

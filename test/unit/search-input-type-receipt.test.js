@@ -48,6 +48,23 @@ afterEach(() => {
 });
 
 describe('feature search handles malformed metadata without inventing searchable data', () => {
+  it('searches type and label even with toolbar annotation search disabled', async () => {
+    const { navigation, chat } = setup([
+      entry({ label: ['DemoA'], note: 'private detail' }, 2, 'CDS'),
+      { type: 'CDS', start: 8, end: 9 },
+      entry({ label: 'DemoB' }, 12, 'misc_feature'),
+    ]);
+    navigation.getCurrentSearchSettings = () => ({ searchGeneNames: false, searchFeatures: false });
+    const result = await chat.searchFeatures({ query: 'CDS', max_results: 20 });
+    expect(result.results.map(row => row.position)).toEqual([2, 8]);
+    expect(result.results[0]).toMatchObject({ name: 'DemoA', annotation: { qualifiers: { label: 'DemoA' } } });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+    expect((await chat.searchFeatures({ query: 'demo', max_results: 1 })).count).toBe(1);
+    expect((await chat.searchFeatures({ query: 'DemoB', exact_match: true })).count).toBe(1);
+    expect((await chat.searchFeatures({ query: 'cds', case_sensitive: true })).count).toBe(0);
+    expect(navigation.navigateToSearchResult).not.toHaveBeenCalled();
+  });
+
   it('keeps banner search working across a valueless GenBank /note without indexing the flag', () => {
     const { navigation } = setup([entry({ note: true }), entry({ gene: 'lysC', note: [true] }, 8)]);
     document.getElementById('searchInput').value = 'lysC';

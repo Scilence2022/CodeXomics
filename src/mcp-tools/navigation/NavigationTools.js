@@ -379,11 +379,11 @@ class NavigationTools {
       find_gene_by_name: {
         name: 'find_gene_by_name',
         description:
-          'Search for a SPECIFIC GENE by its name or locus tag (e.g., lacZ, b0062, dnaA). Use this when you know the gene identifier. For searching by functional annotation or feature type (e.g., "all kinase genes", "all tRNA"), use search_features instead.',
+          'Search for a SPECIFIC GENE by its name, locus tag or gene/CDS label (e.g., lacZ, b0062, dnaA). Use this when you know the gene identifier. For searching by functional annotation or feature type (e.g., "all kinase genes", "all tRNA"), use search_features instead.',
         parameters: {
           type: 'object',
           properties: {
-            exact_match: { type: 'boolean', description: 'Require an exact gene name or locus tag.' },
+            exact_match: { type: 'boolean', description: 'Require an exact gene name, locus tag or gene/CDS label.' },
             case_sensitive: { type: 'boolean', description: 'Match letter case.' },
             navigate_to_gene: {
               type: 'boolean',
@@ -398,7 +398,7 @@ class NavigationTools {
             name: {
               type: 'string',
               description:
-                "Specific gene name or locus tag (e.g., 'lacZ', 'b0062', 'dnaA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
+                "Specific gene name, locus tag or gene/CDS label (e.g., 'lacZ', 'b0062', 'dnaA'). NOT for functional keywords like 'kinase' or 'transport' — use search_features for those.",
             },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
